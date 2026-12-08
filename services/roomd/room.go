@@ -153,7 +153,8 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 	if p.conn!=nil{_ = p.conn.Close(websocket.StatusPolicyViolation,"replaced by reconnect")}
 	p.conn=conn;p.out=make(chan []byte,32);out:=p.out
 	rm.mu.Unlock()
-	writerCtx,stopWriter:=context.WithCancel(r.Context())
+	relayCtx,stopRelay:=context.WithDeadline(r.Context(),rm.expiresAt)
+	writerCtx,stopWriter:=context.WithCancel(relayCtx)
 	done:=make(chan struct{})
 	go func(){
 		defer close(done)
@@ -169,7 +170,7 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 	}()
 	s.broadcastRoomState(rm)
 	for {
-		typ,frame,readErr:=conn.Read(r.Context())
+		typ,frame,readErr:=conn.Read(relayCtx)
 		if readErr!=nil{break}
 		if typ!=websocket.MessageBinary||!validClientFrame(rm,p,frame){_ = conn.Close(websocket.StatusPolicyViolation,"invalid protocol frame");break}
 		rm.mu.Lock()
@@ -180,6 +181,7 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 		for _,target:=range targets{select{case target<-frame:default:_ = conn.Close(websocket.StatusPolicyViolation,"relay backpressure")}}
 	}
 	stopWriter()
+	stopRelay()
 	rm.mu.Lock();if p.conn==conn{p.conn=nil;p.out=nil};rm.mu.Unlock()
 	_ = conn.Close(websocket.StatusNormalClosure,"disconnected")
 	<-done
