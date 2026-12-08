@@ -12,7 +12,7 @@
 #include "Notification.h"
 #include "PaperboatInputEditorWindow.h"
 #include "PaperboatModMenuWindow.h"
-#include "OnlineRoomWindow.h"
+#include "port/online/OnlineRoomWindow.h"
 #include "TouchControls.h"
 #include "port/ui/devtools/hooks/EventDebugger.h"
 #include <ship/window/gui/ConsoleWindow.h>
