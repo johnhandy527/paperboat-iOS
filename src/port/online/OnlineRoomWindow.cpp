@@ -5,8 +5,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "port/ui/cvar_prefixes.h"
 
-void OnlineRoomWindow::Draw() {
-    if (!IsVisible()) return;
+void OnlineRoomWindow::DrawElement() {
     auto snapshot=PaperBoat::Online::GetRoomSnapshot();
     if (!mInitialized) {
         const char* configured=CVarGetString(CVAR_SETTING("Online.ServiceURL"),"");
@@ -14,10 +13,6 @@ void OnlineRoomWindow::Draw() {
         PaperBoat::Online::SetRoomServiceURL(mServiceURL);
         mInitialized=true;
     }
-    ImGui::SetNextWindowSize(ImVec2(520,300),ImGuiCond_FirstUseEver);
-    bool open=true;
-    if (!ImGui::Begin("Online Room",&open,ImGuiWindowFlags_NoCollapse)) { ImGui::End(); if(!open) Hide(); return; }
-    if(!open) Hide();
     ImGui::TextWrapped("Create a private room or join a partner over the internet. Both players need the same game build and their own local ROM.");
     ImGui::Spacing();
     ImGui::TextUnformatted("Room service URL");
@@ -58,5 +53,4 @@ void OnlineRoomWindow::Draw() {
     }
     snapshot=PaperBoat::Online::GetRoomSnapshot();
     if(!snapshot.message.empty()) { ImGui::Spacing(); ImGui::TextWrapped("%s",snapshot.message.c_str()); }
-    ImGui::End();
 }
