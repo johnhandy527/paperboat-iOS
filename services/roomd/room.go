@@ -121,10 +121,12 @@ func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
 	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
 	rm:=cred.room
+	var selfConn *websocket.Conn
+	var closePeers []*peer
 	s.mu.Lock()
 	rm.mu.Lock()
+	selfConn=cred.peer.conn
 	delete(rm.peers,idString(cred.peer.id))
-	var closePeers []*peer
 	if cred.peer.role==RoleHost {
 		delete(s.rooms,rm.code)
 		for _,other:=range rm.peers { closePeers=append(closePeers,other);delete(s.tokens,other.tokenHash) }
@@ -133,7 +135,7 @@ func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
 	delete(s.tokens,cred.peer.tokenHash)
 	rm.mu.Unlock()
 	s.mu.Unlock()
-	if cred.peer.conn!=nil { _=cred.peer.conn.Close(websocket.StatusNormalClosure,"left room") }
+	if selfConn!=nil { _=selfConn.Close(websocket.StatusNormalClosure,"left room") }
 	for _,other:=range closePeers { if other.conn!=nil { _=other.conn.Close(websocket.StatusPolicyViolation,"host left room") } }
 	if cred.peer.role!=RoleHost { s.broadcastRoomState(rm) }
 	writeJSON(w,200,map[string]string{"status":"left"})
@@ -151,16 +153,17 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 	if p.conn!=nil{_ = p.conn.Close(websocket.StatusPolicyViolation,"replaced by reconnect")}
 	p.conn=conn;p.out=make(chan []byte,32);out:=p.out
 	rm.mu.Unlock()
+	writerCtx,stopWriter:=context.WithCancel(r.Context())
 	done:=make(chan struct{})
 	go func(){
 		defer close(done)
 		for {
 			select {
 			case frame:=<-out:
-				ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second)
+				ctx,cancel:=context.WithTimeout(writerCtx,10*time.Second)
 				err:=conn.Write(ctx,websocket.MessageBinary,frame);cancel()
 				if err!=nil{return}
-			case <-r.Context().Done():return
+			case <-writerCtx.Done():return
 			}
 		}
 	}()
@@ -176,6 +179,7 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 		rm.mu.Unlock()
 		for _,target:=range targets{select{case target<-frame:default:_ = conn.Close(websocket.StatusPolicyViolation,"relay backpressure")}}
 	}
+	stopWriter()
 	rm.mu.Lock();if p.conn==conn{p.conn=nil;p.out=nil};rm.mu.Unlock()
 	_ = conn.Close(websocket.StatusNormalClosure,"disconnected")
 	<-done
@@ -200,8 +204,20 @@ func (s *RoomServer) authenticate(r *http.Request)(credential,bool){
 	return cred,true
 }
 func (s *RoomServer) cleanupExpired(){
-	now:=s.now();s.mu.Lock();defer s.mu.Unlock()
-	for code,rm:=range s.rooms{if now.After(rm.expiresAt){delete(s.rooms,code);for _,p:=range rm.peers{delete(s.tokens,p.tokenHash)}}}
+	now:=s.now()
+	var closeConns []*websocket.Conn
+	s.mu.Lock()
+	for code,rm:=range s.rooms {
+		rm.mu.Lock()
+		if now.After(rm.expiresAt) {
+			delete(s.rooms,code)
+			for _,p:=range rm.peers { delete(s.tokens,p.tokenHash);if p.conn!=nil{closeConns=append(closeConns,p.conn)} }
+			rm.peers=make(map[string]*peer)
+		}
+		rm.mu.Unlock()
+	}
+	s.mu.Unlock()
+	for _,conn:=range closeConns { _=conn.Close(websocket.StatusPolicyViolation,"room expired") }
 }
 func newPeer(role Role)(*peer,string,error){
 	var id [16]byte;raw:=make([]byte,32)
