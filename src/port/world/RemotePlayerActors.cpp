@@ -1,11 +1,15 @@
 #include "RemotePlayerActors.hpp"
+#include "port/online/RoomClient.hpp"
 
+#include <atomic>
 #include <mutex>
 
 namespace PaperBoat::World {
 namespace {
     std::mutex gActorMutex;
     std::array<RemotePlayerActor, Online::MaxNetworkPlayers> gRemoteActors {};
+    std::atomic<std::uint8_t> gLocalCharacterId { static_cast<std::uint8_t>(Characters::CharacterId::Mario) };
+    std::atomic<std::uint8_t> gLastPublishedLocalCharacterId { 0xFF };
 }
 
 void ResetRemotePlayerActors() {
@@ -67,6 +71,17 @@ extern "C" {
 void PaperBoat_ResetRemotePlayerActors(void) {
     PaperBoat::World::ResetRemotePlayerActors();
 }
+int PaperBoat_SetLocalCharacterId(std::uint8_t characterId) {
+    if (characterId >= static_cast<std::uint8_t>(PaperBoat::Characters::CharacterId::Count))
+        return 0;
+    const auto previous = gLocalCharacterId.exchange(characterId);
+    if (previous != characterId)
+        gLastPublishedLocalCharacterId.store(0xFF);
+    return 1;
+}
+std::uint8_t PaperBoat_GetLocalCharacterId(void) {
+    return gLocalCharacterId.load();
+}
 int PaperBoat_ApplyRemoteCharacterSelection(std::uint8_t slot, std::uint8_t character, std::uint32_t tick) {
     return PaperBoat::World::ApplyRemoteCharacterSelection({ slot, character, tick }) ? 1 : 0;
 }
@@ -101,6 +116,11 @@ void PaperBoat_SendLocalPlayerInput(std::uint32_t tick, std::uint16_t buttons, s
     const auto room = PaperBoat::Online::GetRoomSnapshot();
     if (room.status != PaperBoat::Online::RoomStatus::Connected)
         return;
+    const auto characterId = gLocalCharacterId.load();
+    if (gLastPublishedLocalCharacterId.load() != characterId
+        && PaperBoat::Online::SendCharacterSelection(characterId, tick)) {
+        gLastPublishedLocalCharacterId.store(characterId);
+    }
     PaperBoat::Online::SendPlayerInput(buttons, stickX, stickY, tick);
 }
 }
