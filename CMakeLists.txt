@@ -12,6 +12,10 @@ set(CMAKE_C_EXTENSIONS ON)  # Enable GNU extensions (gnu99)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS ON)
 
+if(IOS)
+    enable_language(OBJCXX)
+endif()
+
 include(cmake/paperboat-cvars.cmake)
 include(cmake/lus-cvars.cmake)
 
@@ -300,6 +304,12 @@ file(GLOB_RECURSE PORT_SOURCES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
     src/port/*.c
 )
 
+if(IOS)
+    list(APPEND PORT_SOURCES src/port/online/AppleRoomClient.mm)
+    set_source_files_properties(src/port/online/AppleRoomClient.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+endif()
+
+
 list(FILTER PORT_SOURCES EXCLUDE REGEX ".*.inc.c")
 
 if(IOS)
@@ -315,6 +325,9 @@ if(IOS)
         ${IMAGE_FILES}
         ${ICON_FILES}
     )
+
+    find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${FOUNDATION_FRAMEWORK})
 
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE TRUE
