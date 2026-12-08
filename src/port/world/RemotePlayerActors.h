@@ -7,6 +7,8 @@ extern "C" {
 #endif
 
 void PaperBoat_ResetRemotePlayerActors(void);
+uint32_t PaperBoat_GetSimulationTick(void);
+void PaperBoat_SendLocalPlayerInput(uint32_t tick, uint16_t buttons, int8_t stickX, int8_t stickY);
 int PaperBoat_ApplyRemoteCharacterSelection(uint8_t playerIndex, uint8_t characterId, uint32_t effectiveTick);
 int PaperBoat_ApplyRemotePlayerInput(uint8_t playerIndex, uint16_t buttons, int8_t stickX,
                                      int8_t stickY, uint32_t tick);
