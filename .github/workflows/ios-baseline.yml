@@ -41,13 +41,13 @@ jobs:
 
       - name: Build unsigned iOS app (arm64 device)
         run: |
-          cmake --build build-ios --config Release --target Paperboat --parallel \
+          cmake --build build/ios-device --config Release --target Paperboat --parallel \
             -- CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
       - name: Validate app bundle and create IPA
         run: |
           set -euo pipefail
-          APP="build-ios/Release-iphoneos/Paperboat.app"
+          APP="build/ios-device/Release-iphoneos/Paperboat.app"
           test -d "$APP"
           for item in Paperboat paperboat.o2r config.yml assets Info.plist; do
             test -e "$APP/$item" || { echo "::error::Missing bundle item: $item"; exit 1; }
