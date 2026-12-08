@@ -36,6 +36,9 @@ std::string ToString(NSString* value) {
 NSString* ClientBuildID() {
     return ToNSString(std::string("ios-") + gBuildVersion + "-" + gGitCommitHash + "-pbmc1");
 }
+NSString* CompatibilityID() {
+    return ToNSString(std::string("paperboat-pm64-") + gBuildVersion + "-pbmc1");
+}
 bool IsValidRoomCode(const std::string& code) {
     if (code.size() != 8) return false;
     const std::string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
