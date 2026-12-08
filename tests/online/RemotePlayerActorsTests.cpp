@@ -1,0 +1,46 @@
+#include "port/world/RemotePlayerActors.hpp"
+
+#include <cstdint>
+#include <iostream>
+
+int main() {
+    using namespace PaperBoat;
+    World::ResetRemotePlayerActors();
+
+    if (!World::ApplyRemoteCharacterSelection({1, static_cast<std::uint8_t>(Characters::CharacterId::Yoshi), 10})) {
+        std::cerr << "remote character selection rejected\n";
+        return 1;
+    }
+    World::RemotePlayerActor actor;
+    if (!World::GetRemotePlayerActor(1, actor) || actor.character != Characters::CharacterId::Yoshi) {
+        std::cerr << "remote actor selection not retained\n";
+        return 1;
+    }
+    if (World::ApplyRemoteCharacterSelection({1, 99, 11})
+        || World::ApplyRemoteCharacterSelection({4, 1, 11})
+        || World::ApplyRemoteCharacterSelection({1, 2, 9})) {
+        std::cerr << "invalid or stale selection accepted\n";
+        return 1;
+    }
+    if (!World::ApplyRemotePlayerInput({1, 0x001f, -64, 80, 12})) {
+        std::cerr << "remote input rejected\n";
+        return 1;
+    }
+    Online::PlayerInputMessage input;
+    if (!World::ConsumeRemotePlayerInput(1, 12, input) || input.buttons != 0x001f
+        || input.stickX != -64 || input.stickY != 80) {
+        std::cerr << "tick-matched remote input not consumable\n";
+        return 1;
+    }
+    if (World::ApplyRemotePlayerInput({1, 0, 0, 0, 11})
+        || World::ConsumeRemotePlayerInput(1, 11, input)) {
+        std::cerr << "stale remote input accepted\n";
+        return 1;
+    }
+    World::ResetRemotePlayerActors();
+    if (World::GetRemotePlayerActor(1, actor)) {
+        std::cerr << "remote actor registry did not reset\n";
+        return 1;
+    }
+    return 0;
+}
