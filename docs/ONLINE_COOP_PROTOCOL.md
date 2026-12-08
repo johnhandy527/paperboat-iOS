@@ -37,6 +37,8 @@ flags, oversized payloads, truncated frames, and frames with trailing bytes.
 | 6 | Resume | host to both | Resume the co-op session |
 | 7 | Leave | both | Graceful room departure |
 | 8 | Error | service/host to client | Stable non-secret error code |
+| 9 | CharacterSelection | both | Character choice for the sender's player slot at an effective simulation tick |
+| 10 | PlayerInput | both | Tick-stamped button and analog input for the sender's player slot |
 
 ## Security and authority rules
 
@@ -57,6 +59,4 @@ flags, oversized payloads, truncated frames, and frames with trailing bytes.
 ## Implementation status
 
 src/port/online/CoopProtocol.* implements only the envelope encoder/decoder.
-The next required pieces are typed payload codecs and tests, an authenticated room
-service/relay, a transport adapter, room lifecycle UI, and game-thread integration.
-No online session is playable until those pieces are implemented and tested.
+The iOS client has typed character-selection and player-input payload codecs; the room service now accepts and relays message types 9 and 10 for the authenticated two-peer PC-to-iPad room. The desktop transport, authoritative game-thread integration, checkpoint recovery, and end-to-end playability remain incomplete. No playable online session is claimed.
