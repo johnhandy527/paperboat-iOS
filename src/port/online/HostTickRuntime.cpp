@@ -14,6 +14,7 @@ namespace {
 std::unique_ptr<PaperBoat::Online::HostTickCoordinator> gHostCoordinator;
 std::mutex gPendingMutex;
 std::array<std::optional<PaperBoat::Online::PlayerInputMessage>, PaperBoat::Online::MaxNetworkPlayers> gPendingInputs{};
+std::array<std::optional<PaperBoat::Online::PlayerInputMessage>, PaperBoat::Online::MaxNetworkPlayers> gLastRemoteInputs{};
 }
 
 extern "C" void PaperBoat_QueueHostInput(
@@ -40,6 +41,7 @@ extern "C" void PaperBoat_AdvanceHostTick(
         gHostCoordinator.reset();
         std::lock_guard<std::mutex> lock(gPendingMutex);
         for (auto& input : gPendingInputs) input.reset();
+        for (auto& input : gLastRemoteInputs) input.reset();
         return;
     }
 
@@ -60,18 +62,21 @@ extern "C" void PaperBoat_AdvanceHostTick(
     {
         std::lock_guard<std::mutex> lock(gPendingMutex);
         for (std::size_t player = 0; player < gPendingInputs.size(); ++player) {
-            if (!gPendingInputs[player].has_value()) continue;
-            PlayerInputMessage remote = *gPendingInputs[player];
+            if (gPendingInputs[player].has_value()) {
+                gLastRemoteInputs[player] = gPendingInputs[player];
+                gPendingInputs[player].reset();
+            }
+            if (!gLastRemoteInputs[player].has_value()) continue;
+            PlayerInputMessage remote = *gLastRemoteInputs[player];
             remote.tick = tick;
             if (gHostCoordinator->SubmitInput(static_cast<std::uint8_t>(player), remote)) {
-                // The engine's remote-actor input history is tick-indexed. The
-                // coordinator assigns the canonical host tick before insertion.
+                // Repeat the latest complete controller sample until a newer
+                // one arrives, then stamp and publish it on the host timeline.
                 PaperBoat_ApplyRemotePlayerInput(remote.playerIndex, remote.buttons,
                     remote.stickX, remote.stickY, remote.tick);
                 SendAuthoritativePlayerInput(remote.playerIndex, remote.buttons,
                     remote.stickX, remote.stickY, remote.tick);
             }
-            gPendingInputs[player].reset();
         }
     }
 
