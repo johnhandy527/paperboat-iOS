@@ -1,5 +1,6 @@
 #include "OnlineRoomWindow.h"
 #include "RoomClient.hpp"
+#include "port/world/RemotePlayerActors.h"
 #include <array>
 
 #include <cstdio>
@@ -73,7 +74,7 @@ void OnlineRoomWindow::DrawElement() {
                     static_cast<int>(characterNames.size())
                 ))
             {
-                if (PaperBoat::Online::SendCharacterSelection(static_cast<std::uint8_t>(mSelectedCharacter), 0)) {
+                if (PaperBoat::Online::SendCharacterSelection(static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick())) {
                     mHasSentCharacter = true;
                 }
             } else if (!mHasSentCharacter) {
