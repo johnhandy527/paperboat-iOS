@@ -35,7 +35,7 @@ PaperBoat_QueueHostInput(std::uint8_t playerIndex, std::uint16_t buttons, std::i
     using namespace PaperBoat::Online;
     const RoomSnapshot room = GetRoomSnapshot();
     if (room.status != RoomStatus::Connected || room.role != "host" || playerIndex >= MaxNetworkPlayers
-        || playerIndex == room.playerIndex)
+        || playerIndex == room.playerIndex || playerIndex != (room.playerIndex == 0 ? 1 : 0))
     {
         return;
     }
