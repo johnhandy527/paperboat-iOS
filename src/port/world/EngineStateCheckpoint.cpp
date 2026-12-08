@@ -2,7 +2,7 @@
 
 #include "common.h"
 #include "game_modes.h"
-#include "port/world/RemotePlayerActors.h"
+#include "port/world/RemotePlayerActors.hpp"
 
 #include <array>
 #include <bit>
@@ -142,7 +142,7 @@ namespace {
 
     std::vector<std::uint8_t> SerializeLiveEngineState() {
         StateWriter writer;
-        writer.U16(1); // Engine gameplay snapshot schema.
+        writer.U16(2); // Engine gameplay snapshot schema.
         writer.U32(static_cast<std::uint32_t>(get_game_mode()));
 
         // Current world identity and deterministic engine inputs.
@@ -239,6 +239,29 @@ namespace {
 
         // Persistent player progression and inventory are part of gameplay state.
         WritePlayerData(writer);
+
+        // The network-controlled partner/remote actors are part of the same
+        // host tick. Serialize their identity and most recent scheduled input
+        // without copying the native actor structs or ring-buffer padding.
+        for (std::uint8_t player = 0; player < MaxNetworkPlayers; ++player) {
+            World::RemotePlayerActor actor;
+            const bool active = World::GetRemotePlayerActor(player, actor);
+            writer.U8(active ? 1 : 0);
+            writer.U8(active ? static_cast<std::uint8_t>(actor.character) : 0);
+            writer.U32(active ? actor.selectionTick : 0);
+            const bool hasInput = active && actor.hasInput;
+            writer.U8(hasInput ? 1 : 0);
+            const Online::PlayerInputMessage* input = nullptr;
+            if (hasInput) {
+                const auto& candidate = actor.inputHistory[actor.inputTick % World::RemotePlayerActor::InputHistorySize];
+                if (candidate.tick == actor.inputTick)
+                    input = &candidate;
+            }
+            writer.U32(input != nullptr ? input->tick : 0);
+            writer.U16(input != nullptr ? input->buttons : 0);
+            writer.U8(input != nullptr ? static_cast<std::uint8_t>(input->stickX) : 0);
+            writer.U8(input != nullptr ? static_cast<std::uint8_t>(input->stickY) : 0);
+        }
         return writer.Bytes();
     }
 
@@ -251,7 +274,7 @@ bool CaptureEngineStateCheckpoint(std::uint32_t simulationTick, GameCheckpoint& 
         | static_cast<std::uint16_t>(gGameStatusPtr->mapID);
     checkpoint.stateBytes = SerializeLiveEngineState();
     checkpoint.stateHash = Digest(checkpoint.stateBytes);
-    return !checkpoint.stateBytes.empty() && checkpoint.stateBytes.size() <= MaxCheckpointStateBytes;
+    return !checkpoint.stateBytes.empty() && checkpoint.stateBytes.size() <= MaxCheckpointStateBytes\n        && ValidateEngineStateCheckpoint(checkpoint);
 }
 
 bool ValidateEngineStateCheckpoint(const GameCheckpoint& checkpoint) {
@@ -266,7 +289,7 @@ bool ValidateEngineStateCheckpoint(const GameCheckpoint& checkpoint) {
     const std::uint16_t areaId = static_cast<std::uint16_t>((state[6] << 8) | state[7]);
     const std::uint16_t mapId = static_cast<std::uint16_t>((state[8] << 8) | state[9]);
     const std::uint32_t sceneId = (static_cast<std::uint32_t>(areaId) << 16) | mapId;
-    return stateSchema == 1 && sceneId == checkpoint.sceneId && Digest(state) == checkpoint.stateHash;
+    return stateSchema == 2 && sceneId == checkpoint.sceneId && Digest(state) == checkpoint.stateHash;
 }
 
 } // namespace PaperBoat::Online
