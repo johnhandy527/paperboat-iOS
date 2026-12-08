@@ -14,8 +14,10 @@ namespace PaperBoat::World {
 struct RemotePlayerActor {
     bool active = false;
     Characters::CharacterId character = Characters::CharacterId::Mario;
-    Online::PlayerInputMessage input{};
+    static constexpr std::size_t InputHistorySize = 32;
+    std::array<Online::PlayerInputMessage, InputHistorySize> inputHistory{};
     std::uint32_t inputTick = 0;
+    bool hasInput = false;
     std::uint32_t selectionTick = 0;
 };
 
