@@ -122,7 +122,8 @@ func (s *RoomServer) queueMatch(w http.ResponseWriter, r *http.Request) {
 	for i,p:=range peers { p.playerIndex=i;rm.peers[idString(p.id)]=p;s.tokens[p.tokenHash]=credential{room:rm,peer:p};result:=makeRoomResponse(r,rm,p,tokens[i]);group[i].result=&result;group[i].expiresAt=rm.expiresAt }
 	s.rooms[rm.code]=rm;s.matchTickets[ticket.tokenHash]=ticket;s.waiting=removeExpiredWaiting(s.waiting,now);s.mu.Unlock()
 	writeJSON(w,200,map[string]any{"status":"matched","room":*group[roomCapacity-1].result})
-}func (s *RoomServer) matchStatus(w http.ResponseWriter,r *http.Request) {
+}
+func (s *RoomServer) matchStatus(w http.ResponseWriter,r *http.Request) {
     token,ok:=bearerToken(r); if !ok { writeError(w,401,"unauthorized");return }
     hash:=sha256.Sum256([]byte(token)); s.mu.Lock(); ticket:=s.matchTickets[hash]
     if ticket==nil || s.now().After(ticket.expiresAt) { delete(s.matchTickets,hash);s.mu.Unlock();writeError(w,404,"match_ticket_expired");return }
@@ -179,7 +180,8 @@ func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 	s.tokens[p.tokenHash]=credential{room:rm,peer:p}
 	rm.mu.Unlock();s.mu.Unlock()
 	writeJSON(w,201,makeRoomResponse(r,rm,p,token))
-}func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
+}
+func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
 	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
 	rm:=cred.room
 	if normalizeCode(r.PathValue("code"))!=rm.code { writeError(w,404,"room_not_found");return }
