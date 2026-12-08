@@ -206,9 +206,10 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 	defer conn.Close(websocket.StatusNormalClosure,"")
 	conn.SetReadLimit(maxFrameBytes)
 	rm.mu.Lock()
-	if p.conn!=nil{_ = p.conn.Close(websocket.StatusPolicyViolation,"replaced by reconnect")}
+	oldConn:=p.conn
 	p.conn=conn;p.out=make(chan []byte,32);out:=p.out
 	rm.mu.Unlock()
+	if oldConn!=nil{_ = oldConn.Close(websocket.StatusPolicyViolation,"replaced by reconnect")}
 	relayCtx,stopRelay:=context.WithDeadline(r.Context(),rm.expiresAt)
 	writerCtx,stopWriter:=context.WithCancel(relayCtx)
 	done:=make(chan struct{})
