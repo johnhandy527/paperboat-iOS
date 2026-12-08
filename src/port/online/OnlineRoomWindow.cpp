@@ -45,7 +45,12 @@ void OnlineRoomWindow::DrawElement() {
     ImGui::Separator();
 
     snapshot = PaperBoat::Online::GetRoomSnapshot();
-    if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
+    if (snapshot.status == PaperBoat::Online::RoomStatus::Searching) {
+        ImGui::TextWrapped("Searching for another player with a compatible game build...");
+        if (ImGui::Button("Cancel matchmaking", ImVec2(-1, 0))) {
+            PaperBoat::Online::CancelMatch();
+        }
+    } else if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
         ImGui::Text("Connected as %s", snapshot.role.c_str());
         ImGui::Text("Room code: %s", snapshot.roomCode.c_str());
         ImGui::SameLine();
@@ -60,6 +65,14 @@ void OnlineRoomWindow::DrawElement() {
         const bool busy = snapshot.status == PaperBoat::Online::RoomStatus::Requesting
             || snapshot.status == PaperBoat::Online::RoomStatus::Connecting;
         ImGui::BeginDisabled(busy);
+        ImGui::TextUnformatted("Automatic matchmaking");
+        if (ImGui::Button("Find Match", ImVec2(-1, 0))) {
+            CVarSetString(CVAR_SETTING("Online.ServiceURL"), mServiceURL);
+            PaperBoat::Online::SetRoomServiceURL(mServiceURL);
+            PaperBoat::Online::FindMatch();
+        }
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Private room");
         ImGui::TextUnformatted("Create a room");
         if (ImGui::Button("Create room", ImVec2(-1, 0))) {
             CVarSetString(CVAR_SETTING("Online.ServiceURL"), mServiceURL);
