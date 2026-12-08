@@ -1,4 +1,5 @@
 #include "RemotePlayerActors.hpp"
+#include "port/online/RoomClient.hpp"
 
 #include <mutex>
 
