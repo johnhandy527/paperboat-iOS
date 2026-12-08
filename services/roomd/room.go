@@ -122,21 +122,21 @@ func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
 	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
 	rm:=cred.room
 	var selfConn *websocket.Conn
-	var closePeers []*peer
+	var closeConns []*websocket.Conn
 	s.mu.Lock()
 	rm.mu.Lock()
 	selfConn=cred.peer.conn
 	delete(rm.peers,idString(cred.peer.id))
 	if cred.peer.role==RoleHost {
 		delete(s.rooms,rm.code)
-		for _,other:=range rm.peers { closePeers=append(closePeers,other);delete(s.tokens,other.tokenHash) }
+		for _,other:=range rm.peers { if other.conn!=nil { closeConns=append(closeConns,other.conn) };delete(s.tokens,other.tokenHash) }
 		rm.peers=make(map[string]*peer)
 	}
 	delete(s.tokens,cred.peer.tokenHash)
 	rm.mu.Unlock()
 	s.mu.Unlock()
 	if selfConn!=nil { _=selfConn.Close(websocket.StatusNormalClosure,"left room") }
-	for _,other:=range closePeers { if other.conn!=nil { _=other.conn.Close(websocket.StatusPolicyViolation,"host left room") } }
+	for _,conn:=range closeConns { _=conn.Close(websocket.StatusPolicyViolation,"host left room") }
 	if cred.peer.role!=RoleHost { s.broadcastRoomState(rm) }
 	writeJSON(w,200,map[string]string{"status":"left"})
 }
