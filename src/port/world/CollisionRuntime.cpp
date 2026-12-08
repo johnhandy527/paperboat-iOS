@@ -92,7 +92,14 @@ const Collider* Registry::Find(Handle h)const{
 std::size_t Registry::ActiveCount()const{
     return static_cast<std::size_t>(std::count_if(mSlots.begin(),mSlots.end(),[](const Slot& s){return s.collider.has_value();}));
 }
-void Registry::Clear(){mSlots.clear();}
+void Registry::Clear(){
+    for(auto& slot:mSlots){
+        if(!slot.collider) continue;
+        slot.collider.reset();
+        if(slot.generation==std::numeric_limits<std::uint32_t>::max()) slot.retired=true;
+        else ++slot.generation;
+    }
+}
 std::vector<Registry::SlotSnapshot> Registry::CaptureSlots()const{
     std::vector<SlotSnapshot> out;out.reserve(mSlots.size());
     for(const auto& s:mSlots)out.push_back({s.generation,s.retired,s.collider});return out;
