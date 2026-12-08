@@ -88,3 +88,31 @@ func TestLeaveRequiresMatchingRoomCode(t *testing.T) {
     auth.Header.Set("Authorization", "Bearer "+host.Token)
     if _, ok := s.authenticate(auth); !ok { t.Fatal("wrong room code revoked valid token") }
 }
+
+func TestMatchmakingPairsCompatiblePlayersAndAuthenticatesTickets(t *testing.T) {
+    s:=NewRoomServer();h:=s.Handler()
+    queue:=func(build string)*httptest.ResponseRecorder { body,_:=json.Marshal(map[string]string{"client_build":build});req:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewReader(body));w:=httptest.NewRecorder();h.ServeHTTP(w,req);return w }
+    first:=queue("ios-build-1");if first.Code!=http.StatusAccepted {t.Fatalf("first queue status=%d body=%s",first.Code,first.Body.String())}
+    var waiting struct { Status string `json:"status"`; Ticket string `json:"ticket"` };if err:=json.Unmarshal(first.Body.Bytes(),&waiting);err!=nil {t.Fatal(err)}
+    if waiting.Status!="searching"||waiting.Ticket=="" {t.Fatalf("bad waiting response: %+v",waiting)}
+    second:=queue("ios-build-2");if second.Code!=http.StatusAccepted {t.Fatalf("incompatible build status=%d",second.Code)}
+    match:=queue("ios-build-1");if match.Code!=http.StatusOK {t.Fatalf("match status=%d body=%s",match.Code,match.Body.String())}
+    var guestResult struct {Status string `json:"status"`;Room roomResponse `json:"room"`};if err:=json.Unmarshal(match.Body.Bytes(),&guestResult);err!=nil {t.Fatal(err)}
+    if guestResult.Status!="matched"||guestResult.Room.Role!=RoleGuest||guestResult.Room.Token=="" {t.Fatalf("bad guest match: %+v",guestResult)}
+    status:=httptest.NewRequest(http.MethodGet,"/v1/matchmaking/status",nil);status.Header.Set("Authorization","Bearer "+waiting.Ticket);statusResponse:=httptest.NewRecorder();h.ServeHTTP(statusResponse,status)
+    var hostResult struct {Status string `json:"status"`;Room roomResponse `json:"room"`};if err:=json.Unmarshal(statusResponse.Body.Bytes(),&hostResult);err!=nil {t.Fatal(err)}
+    if statusResponse.Code!=http.StatusOK||hostResult.Status!="matched"||hostResult.Room.Role!=RoleHost {t.Fatalf("host match not returned: %d %+v",statusResponse.Code,hostResult)}
+    if hostResult.Room.SessionID!=guestResult.Room.SessionID||hostResult.Room.SenderID==guestResult.Room.SenderID {t.Fatal("match did not create shared session with distinct peers")}
+}
+
+func TestMatchmakingCancelAndBuildValidation(t *testing.T) {
+    s:=NewRoomServer();h:=s.Handler()
+    invalid:=httptest.NewRecorder();h.ServeHTTP(invalid,httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{}`)))
+    if invalid.Code!=http.StatusBadRequest {t.Fatalf("invalid build status=%d",invalid.Code)}
+    req:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{"client_build":"test"}`));queued:=httptest.NewRecorder();h.ServeHTTP(queued,req)
+    var ticket struct {Ticket string `json:"ticket"`};_ = json.Unmarshal(queued.Body.Bytes(),&ticket)
+    cancel:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/cancel",nil);cancel.Header.Set("Authorization","Bearer "+ticket.Ticket);cancelled:=httptest.NewRecorder();h.ServeHTTP(cancelled,cancel)
+    if cancelled.Code!=http.StatusOK {t.Fatalf("cancel status=%d",cancelled.Code)}
+    status:=httptest.NewRequest(http.MethodGet,"/v1/matchmaking/status",nil);status.Header.Set("Authorization","Bearer "+ticket.Ticket);statusResponse:=httptest.NewRecorder();h.ServeHTTP(statusResponse,status)
+    if statusResponse.Code!=http.StatusNotFound {t.Fatalf("cancelled ticket still active: %d",statusResponse.Code)}
+}
