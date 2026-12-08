@@ -796,4 +796,13 @@ if(BUILD_TESTING)
         ${CMAKE_SOURCE_DIR}/src/port/online
     )
     add_test(NAME OnlineProtocol COMMAND PaperboatOnlineProtocolTests)
+
+    add_executable(PaperboatCharacterControllerTests EXCLUDE_FROM_ALL
+        tests/characters/CharacterControllerTests.cpp
+        src/port/characters/CharacterController.cpp
+    )
+    target_include_directories(PaperboatCharacterControllerTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/port/characters
+    )
+    add_test(NAME CharacterController COMMAND PaperboatCharacterControllerTests)
 endif()
