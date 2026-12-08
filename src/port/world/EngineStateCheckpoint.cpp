@@ -14,7 +14,9 @@ namespace {
 
     class StateWriter {
     public:
-        void U8(std::uint8_t value) { mBytes.push_back(value); }
+        void U8(std::uint8_t value) {
+            mBytes.push_back(value);
+        }
         void U16(std::uint16_t value) {
             U8(static_cast<std::uint8_t>(value >> 8));
             U8(static_cast<std::uint8_t>(value));
@@ -25,8 +27,12 @@ namespace {
             U8(static_cast<std::uint8_t>(value >> 8));
             U8(static_cast<std::uint8_t>(value));
         }
-        void F32(float value) { U32(std::bit_cast<std::uint32_t>(value)); }
-        const std::vector<std::uint8_t>& Bytes() const { return mBytes; }
+        void F32(float value) {
+            U32(std::bit_cast<std::uint32_t>(value));
+        }
+        const std::vector<std::uint8_t>& Bytes() const {
+            return mBytes;
+        }
 
     private:
         std::vector<std::uint8_t> mBytes;
@@ -36,12 +42,8 @@ namespace {
     // divergence checksum. This is not a cryptographic authenticity mechanism.
     std::array<std::uint8_t, StateHashBytes> Digest(const std::vector<std::uint8_t>& bytes) {
         constexpr std::uint64_t Prime = 1099511628211ULL;
-        std::array<std::uint64_t, 4> lanes {
-            14695981039346656037ULL,
-            7809847782465536322ULL,
-            9650029242287828579ULL,
-            2870177450012600261ULL
-        };
+        std::array<std::uint64_t, 4> lanes { 14695981039346656037ULL, 7809847782465536322ULL, 9650029242287828579ULL,
+                                             2870177450012600261ULL };
 
         for (std::size_t i = 0; i < bytes.size(); ++i) {
             for (std::size_t lane = 0; lane < lanes.size(); ++lane) {
@@ -85,13 +87,19 @@ namespace {
         for (const auto& partner : gPlayerData.partners) {
             writer.U8(partner.enabled);
             writer.U8(static_cast<std::uint8_t>(partner.level));
-            for (auto value : partner.unk_02) writer.U16(static_cast<std::uint16_t>(value));
+            for (auto value : partner.unk_02)
+                writer.U16(static_cast<std::uint16_t>(value));
         }
-        for (auto value : gPlayerData.keyItems) writer.U16(static_cast<std::uint16_t>(value));
-        for (auto value : gPlayerData.badges) writer.U16(static_cast<std::uint16_t>(value));
-        for (auto value : gPlayerData.invItems) writer.U16(static_cast<std::uint16_t>(value));
-        for (auto value : gPlayerData.storedItems) writer.U16(static_cast<std::uint16_t>(value));
-        for (auto value : gPlayerData.equippedBadges) writer.U16(static_cast<std::uint16_t>(value));
+        for (auto value : gPlayerData.keyItems)
+            writer.U16(static_cast<std::uint16_t>(value));
+        for (auto value : gPlayerData.badges)
+            writer.U16(static_cast<std::uint16_t>(value));
+        for (auto value : gPlayerData.invItems)
+            writer.U16(static_cast<std::uint16_t>(value));
+        for (auto value : gPlayerData.storedItems)
+            writer.U16(static_cast<std::uint16_t>(value));
+        for (auto value : gPlayerData.equippedBadges)
+            writer.U16(static_cast<std::uint16_t>(value));
         writer.U8(static_cast<std::uint8_t>(gPlayerData.merleeSpellType));
         writer.U8(static_cast<std::uint8_t>(gPlayerData.merleeCastsLeft));
         writer.U16(static_cast<std::uint16_t>(gPlayerData.merleeTurnCount));
@@ -117,8 +125,10 @@ namespace {
         writer.U32(gPlayerData.frameCounter);
         writer.U16(gPlayerData.quizzesAnswered);
         writer.U16(gPlayerData.quizzesCorrect);
-        for (auto value : gPlayerData.partnerUnlockedTime) writer.U32(static_cast<std::uint32_t>(value));
-        for (auto value : gPlayerData.partnerUsedTime) writer.U32(static_cast<std::uint32_t>(value));
+        for (auto value : gPlayerData.partnerUnlockedTime)
+            writer.U32(static_cast<std::uint32_t>(value));
+        for (auto value : gPlayerData.partnerUsedTime)
+            writer.U32(static_cast<std::uint32_t>(value));
         writer.U32(static_cast<std::uint32_t>(gPlayerData.tradeEventStartTime));
         writer.U32(static_cast<std::uint32_t>(gPlayerData.droTreeHintTime));
         writer.U16(gPlayerData.starPiecesCollected);
@@ -172,12 +182,14 @@ namespace {
         writer.F32(gPlayerStatus.overlapPushAmount);
         writer.F32(gPlayerStatus.groundNormalPitch);
         writer.F32(gPlayerStatus.maxJumpSpeed);
-        for (float value : gPlayerStatus.gravityIntegrator) writer.F32(value);
+        for (float value : gPlayerStatus.gravityIntegrator)
+            writer.F32(value);
         writer.F32(gPlayerStatus.targetYaw);
         writer.F32(gPlayerStatus.curYaw);
         writer.F32(gPlayerStatus.overlapPushYaw);
         writer.F32(gPlayerStatus.pitch);
-        for (float value : gPlayerStatus.flipYaw) writer.F32(value);
+        for (float value : gPlayerStatus.flipYaw)
+            writer.F32(value);
         writer.F32(gPlayerStatus.heading);
         writer.U32(static_cast<std::uint32_t>(gPlayerStatus.trueAnimation));
         writer.U16(static_cast<std::uint16_t>(gPlayerStatus.colliderHeight));
