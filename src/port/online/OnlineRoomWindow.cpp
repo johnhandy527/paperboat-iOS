@@ -65,8 +65,9 @@ void OnlineRoomWindow::DrawElement() {
         }
         ImGui::Text("Members: %u / 4", snapshot.members);
         if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
-            static const std::array<const char*, 11> characterNames { "Mario",   "Peach", "Shy Guy", "Daisy",  "Wario",
-                                                                     "Waluigi", "Yoshi", "Birdo",   "Pauline", "Luigi", "Bowser" };
+            static const std::array<const char*, 11> characterNames { "Mario",   "Peach",   "Shy Guy", "Daisy",
+                                                                      "Wario",   "Waluigi", "Yoshi",   "Birdo",
+                                                                      "Pauline", "Luigi",   "Bowser" };
             ImGui::Separator();
             ImGui::Text("Player %u character", snapshot.playerIndex + 1);
             if (ImGui::Combo(
@@ -74,7 +75,10 @@ void OnlineRoomWindow::DrawElement() {
                     static_cast<int>(characterNames.size())
                 ))
             {
-                if (PaperBoat::Online::SendCharacterSelection(static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick())) {
+                if (PaperBoat::Online::SendCharacterSelection(
+                        static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick()
+                    ))
+                {
                     mHasSentCharacter = true;
                 }
             } else if (!mHasSentCharacter) {
