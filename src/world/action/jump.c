@@ -31,7 +31,7 @@ void initialize_jump(void) {
     // integrator so floor collision, landing and jump timing remain native.
     if (playerStatus->actionState == ACTION_STATE_JUMP
         && PaperBoat_GetLocalCharacterId() == PAPERBOAT_CHARACTER_LUIGI) {
-        playerStatus->gravityIntegrator[0] *= 1.08f;
+        playerStatus->gravityIntegrator[0] *= PAPERBOAT_LUIGI_JUMP_IMPULSE_SCALE;
     }
 
     if (playerStatus->animFlags & PA_FLAG_8BIT_MARIO) {
