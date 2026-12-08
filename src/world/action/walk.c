@@ -1,6 +1,7 @@
 #include "common.h"
 #include "world/disguise.h"
 #include "sprite/player.h"
+#include "port/characters/PlayableCharacterEngine.h"
 
 AnimID WalkPeachAnims[] = {
     [PEACH_BAKING_NONE]                 ANIM_Peach1_Walk,
@@ -47,6 +48,9 @@ void action_update_walk(void) {
 
         if (!(playerStatus->flags & PS_FLAG_CUTSCENE_MOVEMENT)) {
             playerStatus->curSpeed = playerStatus->walkSpeed;
+            if (PaperBoat_GetLocalCharacterId() == PAPERBOAT_CHARACTER_LUIGI) {
+                playerStatus->curSpeed *= PAPERBOAT_LUIGI_GROUND_SPEED_SCALE;
+            }
         }
 
         if (playerStatus->animFlags & PA_FLAG_8BIT_MARIO) {
@@ -156,6 +160,9 @@ void action_update_run(void) {
     }
 
     playerStatus->curSpeed = playerStatus->runSpeed * runSpeedModifier;
+    if (PaperBoat_GetLocalCharacterId() == PAPERBOAT_CHARACTER_LUIGI) {
+        playerStatus->curSpeed *= PAPERBOAT_LUIGI_GROUND_SPEED_SCALE;
+    }
     player_input_to_move_vector(&moveAngle, &moveMag);
     phys_update_interact_collider();
 
