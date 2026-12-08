@@ -7,6 +7,8 @@ extern const char gGitCommitHash[];
 
 #include "RoomClient.hpp"
 #include "CoopProtocol.hpp"
+#include "HostTickCoordinator.hpp"
+#include "port/world/EngineStateCheckpoint.hpp"
 #include "port/world/RemotePlayerActors.hpp"
 
 #include <array>
@@ -278,7 +280,15 @@ void CancelMatch() {
     }] resume];
 }
 
-bool SendCharacterSelection(std::uint8_t characterId,std::uint32_t effectiveTick) {\n    RoomSnapshot snapshot=GetRoomSnapshot();\n    CharacterSelectionMessage selection{static_cast<std::uint8_t>(snapshot.playerIndex),characterId,effectiveTick};\n    std::vector<std::uint8_t> payload;\n    return EncodeCharacterSelection(selection,payload) && SendGameplayMessage(MessageType::CharacterSelection,payload);\n}\nbool SendPlayerInput(std::uint16_t buttons,std::int8_t stickX,std::int8_t stickY,std::uint32_t tick) {\n    RoomSnapshot snapshot=GetRoomSnapshot();\n    PlayerInputMessage input{static_cast<std::uint8_t>(snapshot.playerIndex),buttons,stickX,stickY,tick};\n    std::vector<std::uint8_t> payload;\n    return EncodePlayerInput(input,payload) && SendGameplayMessage(MessageType::PlayerInput,payload);\n}\n\nvoid CreateRoom(){PerformRoomRequest(false,{});}
+bool SendCharacterSelection(std::uint8_t characterId,std::uint32_t effectiveTick) {\n    RoomSnapshot snapshot=GetRoomSnapshot();\n    CharacterSelectionMessage selection{static_cast<std::uint8_t>(snapshot.playerIndex),characterId,effectiveTick};\n    std::vector<std::uint8_t> payload;\n    return EncodeCharacterSelection(selection,payload) && SendGameplayMessage(MessageType::CharacterSelection,payload);\n}\nbool SendPlayerInput(std::uint16_t buttons,std::int8_t stickX,std::int8_t stickY,std::uint32_t tick) {\n    RoomSnapshot snapshot=GetRoomSnapshot();\n    PlayerInputMessage input{static_cast<std::uint8_t>(snapshot.playerIndex),buttons,stickX,stickY,tick};\n    std::vector<std::uint8_t> payload;\n    return EncodePlayerInput(input,payload) && SendGameplayMessage(MessageType::PlayerInput,payload);\n}\n\nbool SendGameCheckpoint(const GameCheckpoint& checkpoint) {
+    const RoomSnapshot snapshot = GetRoomSnapshot();
+    if (snapshot.status != RoomStatus::Connected || snapshot.role != "host") return false;
+    std::vector<std::uint8_t> payload;
+    return EncodeGameCheckpoint(checkpoint, payload)
+        && SendGameplayMessage(MessageType::GameCheckpoint, payload);
+}
+
+void CreateRoom(){PerformRoomRequest(false,{});}
 void JoinRoom(const std::string& code) {
     std::string normalized = code;
     normalized.erase(std::remove(normalized.begin(), normalized.end(), '-'), normalized.end());
