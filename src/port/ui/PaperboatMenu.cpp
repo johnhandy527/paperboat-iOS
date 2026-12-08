@@ -1,6 +1,6 @@
 #include "PaperboatMenu.h"
 #include "PaperboatInputEditorWindow.h"
-#include "OnlineRoomWindow.h"
+#include "port/online/OnlineRoomWindow.h"
 
 #include "ShipInit.hpp"
 #include "port/ui/cvar_prefixes.h"
