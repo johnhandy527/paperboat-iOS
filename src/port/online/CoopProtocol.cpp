@@ -7,65 +7,64 @@
 namespace PaperBoat::Online {
 namespace {
 
-constexpr std::array<std::uint8_t, 4> Magic{'P', 'B', 'M', 'C'};
-constexpr std::uint8_t ReservedFlags = 0;
+    constexpr std::array<std::uint8_t, 4> Magic { 'P', 'B', 'M', 'C' };
+    constexpr std::uint8_t ReservedFlags = 0;
 
-bool IsKnownMessageType(std::uint8_t value) {
-    return value >= static_cast<std::uint8_t>(MessageType::Hello) &&
-           value <= static_cast<std::uint8_t>(MessageType::Error);
-}
-
-bool IsNonZero(const std::array<std::uint8_t, 16>& value) {
-    return std::any_of(value.begin(), value.end(), [](std::uint8_t byte) { return byte != 0; });
-}
-
-void WriteU16(std::vector<std::uint8_t>& out, std::uint16_t value) {
-    out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
-    out.push_back(static_cast<std::uint8_t>(value & 0xff));
-}
-
-void WriteU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    out.push_back(static_cast<std::uint8_t>((value >> 24) & 0xff));
-    out.push_back(static_cast<std::uint8_t>((value >> 16) & 0xff));
-    out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
-    out.push_back(static_cast<std::uint8_t>(value & 0xff));
-}
-
-void WriteU64(std::vector<std::uint8_t>& out, std::uint64_t value) {
-    for (int shift = 56; shift >= 0; shift -= 8) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xff));
+    bool IsKnownMessageType(std::uint8_t value) {
+        return value >= static_cast<std::uint8_t>(MessageType::Hello)
+            && value <= static_cast<std::uint8_t>(MessageType::Error);
     }
-}
 
-std::uint16_t ReadU16(std::span<const std::uint8_t> data, std::size_t offset) {
-    return static_cast<std::uint16_t>((static_cast<std::uint16_t>(data[offset]) << 8) |
-                                      static_cast<std::uint16_t>(data[offset + 1]));
-}
-
-std::uint32_t ReadU32(std::span<const std::uint8_t> data, std::size_t offset) {
-    return (static_cast<std::uint32_t>(data[offset]) << 24) |
-           (static_cast<std::uint32_t>(data[offset + 1]) << 16) |
-           (static_cast<std::uint32_t>(data[offset + 2]) << 8) |
-           static_cast<std::uint32_t>(data[offset + 3]);
-}
-
-std::uint64_t ReadU64(std::span<const std::uint8_t> data, std::size_t offset) {
-    std::uint64_t value = 0;
-    for (std::size_t i = 0; i < 8; ++i) {
-        value = (value << 8) | data[offset + i];
+    bool IsNonZero(const std::array<std::uint8_t, 16>& value) {
+        return std::any_of(value.begin(), value.end(), [](std::uint8_t byte) { return byte != 0; });
     }
-    return value;
-}
+
+    void WriteU16(std::vector<std::uint8_t>& out, std::uint16_t value) {
+        out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
+        out.push_back(static_cast<std::uint8_t>(value & 0xff));
+    }
+
+    void WriteU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+        out.push_back(static_cast<std::uint8_t>((value >> 24) & 0xff));
+        out.push_back(static_cast<std::uint8_t>((value >> 16) & 0xff));
+        out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
+        out.push_back(static_cast<std::uint8_t>(value & 0xff));
+    }
+
+    void WriteU64(std::vector<std::uint8_t>& out, std::uint64_t value) {
+        for (int shift = 56; shift >= 0; shift -= 8) {
+            out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xff));
+        }
+    }
+
+    std::uint16_t ReadU16(std::span<const std::uint8_t> data, std::size_t offset) {
+        return static_cast<std::uint16_t>(
+            (static_cast<std::uint16_t>(data[offset]) << 8) | static_cast<std::uint16_t>(data[offset + 1])
+        );
+    }
+
+    std::uint32_t ReadU32(std::span<const std::uint8_t> data, std::size_t offset) {
+        return (static_cast<std::uint32_t>(data[offset]) << 24) | (static_cast<std::uint32_t>(data[offset + 1]) << 16)
+            | (static_cast<std::uint32_t>(data[offset + 2]) << 8) | static_cast<std::uint32_t>(data[offset + 3]);
+    }
+
+    std::uint64_t ReadU64(std::span<const std::uint8_t> data, std::size_t offset) {
+        std::uint64_t value = 0;
+        for (std::size_t i = 0; i < 8; ++i) {
+            value = (value << 8) | data[offset + i];
+        }
+        return value;
+    }
 
 } // namespace
 
 bool EncodeEnvelope(const Envelope& envelope, std::vector<std::uint8_t>& output) {
     output.clear();
     const auto type = static_cast<std::uint8_t>(envelope.type);
-    if (envelope.protocolVersion != ProtocolVersion || !IsKnownMessageType(type) ||
-        envelope.sequence == 0 || !IsNonZero(envelope.sessionId) || !IsNonZero(envelope.senderId) ||
-        envelope.payload.size() > MaxPayloadBytes ||
-        envelope.payload.size() > std::numeric_limits<std::uint32_t>::max()) {
+    if (envelope.protocolVersion != ProtocolVersion || !IsKnownMessageType(type) || envelope.sequence == 0
+        || !IsNonZero(envelope.sessionId) || !IsNonZero(envelope.senderId) || envelope.payload.size() > MaxPayloadBytes
+        || envelope.payload.size() > std::numeric_limits<std::uint32_t>::max())
+    {
         return false;
     }
 
@@ -93,9 +92,9 @@ bool DecodeEnvelope(std::span<const std::uint8_t> frame, Envelope& output) {
     const std::uint64_t sequence = ReadU64(frame, 40);
     const std::uint32_t payloadBytes = ReadU32(frame, 48);
 
-    if (version != ProtocolVersion || !IsKnownMessageType(type) || flags != ReservedFlags ||
-        sequence == 0 || payloadBytes > MaxPayloadBytes ||
-        frame.size() != WireHeaderBytes + static_cast<std::size_t>(payloadBytes)) {
+    if (version != ProtocolVersion || !IsKnownMessageType(type) || flags != ReservedFlags || sequence == 0
+        || payloadBytes > MaxPayloadBytes || frame.size() != WireHeaderBytes + static_cast<std::size_t>(payloadBytes))
+    {
         return false;
     }
 
