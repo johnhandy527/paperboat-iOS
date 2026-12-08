@@ -329,9 +329,10 @@ func validClientFrame(rm *room,p *peer,frame []byte)bool{
 	seq:=binary.BigEndian.Uint64(frame[40:48]);payloadLen:=binary.BigEndian.Uint32(frame[48:52])
 	if seq==0||payloadLen>64*1024||len(frame)!=52+int(payloadLen){return false}
 	if typ==2||typ==8{return false}
-	// Gameplay payloads may not choose another peer's assigned player slot.
-	if typ==9 && (payloadLen!=6 || int(frame[52])!=p.playerIndex) { return false }
-	if typ==10 && (payloadLen!=9 || int(frame[52])!=p.playerIndex) { return false }
+	// Guests may only submit input/selection for their authenticated player slot.
+	// The host is allowed to rebroadcast any slot after assigning its canonical tick.
+	if p.role==RoleGuest && typ==9 && (payloadLen!=6 || int(frame[52])!=p.playerIndex) { return false }
+	if p.role==RoleGuest && typ==10 && (payloadLen!=9 || int(frame[52])!=p.playerIndex) { return false }
 	if p.role==RoleGuest&&typ!=1&&typ!=3&&typ!=7&&typ!=9&&typ!=10{return false}
 	if p.role==RoleHost&&typ!=1&&typ!=4&&typ!=5&&typ!=6&&typ!=7&&typ!=9&&typ!=10{return false}
 	rm.mu.Lock();defer rm.mu.Unlock()
