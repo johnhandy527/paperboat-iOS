@@ -26,7 +26,7 @@ The relay accepts binary PBMC frames, verifies the session and sender IDs agains
 - GET /v1/relay — authenticated WebSocket relay.
 - GET /healthz — liveness check.
 
-Matchmaking pairs the oldest waiting players with an identical client_build identifier, creates a private authenticated room, and returns each player their own host/guest relay credential. Waiting tickets expire after two minutes and can be cancelled. Matchmaking state is in-memory and shares the service single-replica deployment constraint. Room codes use a 32-character alphabet (40 bits of entropy), are case-insensitive, and can be joined for ten minutes. Credentials are 256-bit random values. Rooms expire after two hours. ROMs, extracted assets, saves, and process memory are never accepted by an HTTP endpoint or persisted by the service.
+Matchmaking pairs the oldest waiting players with an identical client_build identifier (iOS game version, commit, and PBMC protocol version), creates a private authenticated room, and returns each player their own host/guest relay credential. Waiting tickets expire after two minutes and can be cancelled. Matchmaking state is in-memory and shares the service single-replica deployment constraint. Room codes use a 32-character alphabet (40 bits of entropy), are case-insensitive, and can be joined for ten minutes. Credentials are 256-bit random values. Rooms expire after two hours. ROMs, extracted assets, saves, and process memory are never accepted by an HTTP endpoint or persisted by the service.
 
 ## Deployment and security
 
