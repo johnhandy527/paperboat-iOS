@@ -819,4 +819,13 @@ if(BUILD_TESTING)
         ${CMAKE_SOURCE_DIR}/src/port/online
     )
     add_test(NAME RemotePlayerActors COMMAND PaperboatRemotePlayerActorsTests)
+
+    add_executable(PaperboatCollisionRuntimeTests EXCLUDE_FROM_ALL
+        tests/online/CollisionRuntimeTests.cpp
+        src/port/world/CollisionRuntime.cpp
+    )
+    target_include_directories(PaperboatCollisionRuntimeTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/port/world
+    )
+    add_test(NAME CollisionRuntime COMMAND PaperboatCollisionRuntimeTests)
 endif()
