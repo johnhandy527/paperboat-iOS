@@ -18,7 +18,7 @@ void WriteU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xff));
 }
 
-void std::uint16_t ReadU16(std::span<const std::uint8_t> data, std::size_t offset) {
+std::uint16_t ReadU16(std::span<const std::uint8_t> data, std::size_t offset) {
     return static_cast<std::uint16_t>((static_cast<std::uint16_t>(data[offset]) << 8)
         | static_cast<std::uint16_t>(data[offset + 1]));
 }
@@ -74,7 +74,7 @@ bool DecodeGameCheckpoint(std::span<const std::uint8_t> payload, GameCheckpoint&
     GameCheckpoint decoded;
     decoded.schemaVersion = CheckpointSchemaVersion;
     decoded.simulationTick = ReadU32(payload, 4);
-    decoded.sceneId = ReadU32(payload, 12);
+    decoded.sceneId = ReadU32(payload, 8);
     std::copy_n(payload.begin() + 12, StateHashBytes, decoded.stateHash.begin());
     if (!HasDigest(decoded.stateHash)) {
         return false;
