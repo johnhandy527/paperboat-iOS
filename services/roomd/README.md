@@ -1,6 +1,6 @@
 # PaperBoat room service and internet relay
 
-This service implements the authenticated four-player room lifecycle and binary relay for PaperBoat's v1 PBMC protocol.
+This service implements the authenticated two-peer PC-to-iPad room lifecycle and binary relay for PaperBoat's v1 PBMC protocol.
 
 ## Run locally
 
@@ -26,10 +26,10 @@ The relay accepts binary PBMC frames, verifies the session and sender IDs agains
 - GET /v1/relay — authenticated WebSocket relay.
 - GET /healthz — liveness check.
 
-Matchmaking groups exactly four oldest waiting players with an identical client_build identifier (iOS game version, commit, and PBMC protocol version), creates a private authenticated room, and returns each player their own host/guest relay credential. The first ticket is host/player index 0; the remaining three are guests/player indices 1–3. Private rooms accept one host plus up to three guests; a fifth member is rejected. Each response includes player_index. Waiting tickets expire after two minutes and can be cancelled. Matchmaking state is in-memory and shares the service single-replica deployment constraint. Room codes use a 32-character alphabet (40 bits of entropy), are case-insensitive, and can be joined for ten minutes. Credentials are 256-bit random values. Rooms expire after two hours. ROMs, extracted assets, saves, and process memory are never accepted by an HTTP endpoint or persisted by the service.
+Matchmaking pairs one iOS/iPadOS client with one Windows, macOS, or Linux client when their shared compatibility_id matches. Platform-specific client_build identifiers may differ. The first queued client is host/player index 0 and the second is guest/player index 1. Same-platform matchmaking and private-room joins are rejected. Private rooms accept exactly two peers; a third member is rejected. Each response includes player_index. Waiting tickets expire after two minutes and can be cancelled. Matchmaking state is in-memory and shares the service single-replica deployment constraint. Room codes use a 32-character alphabet (40 bits of entropy), are case-insensitive, and can be joined for ten minutes. Credentials are 256-bit random values. Rooms expire after two hours. ROMs, extracted assets, saves, and process memory are never accepted by an HTTP endpoint or persisted by the service.
 
 ## Deployment and security
 
 Deploy one instance behind a TLS-terminating reverse proxy or managed HTTPS ingress. The service uses in-memory room state, so run exactly one replica until a shared transactional store and cross-instance relay are implemented. Do not expose plain HTTP publicly. The server honors LISTEN_ADDR first, then a platform-provided PORT, and defaults to :8080. Forward WebSocket upgrades and use a suitable idle timeout. Ensure edge access logs never record Authorization headers and rate-limit room creation and joining.
 
-The room token authenticates a room participant; it is not a user account or identity provider. The host remains authoritative for game-state decisions. The service validates transport identity, not partner-action availability or game state. This is not yet a playable multiplayer implementation. Four-player matchmaking and relay capacity do not, by themselves, implement partner gameplay or host-authoritative game-state synchronization.
+The room token authenticates a room participant; it is not a user account or identity provider. The host remains authoritative for game-state decisions. The service validates transport identity, not partner-action availability or game state. This is not yet a playable multiplayer implementation. Two-peer cross-platform matchmaking and relay capacity do not, by themselves, implement partner gameplay or host-authoritative game-state synchronization.

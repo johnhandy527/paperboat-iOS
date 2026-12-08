@@ -23,6 +23,8 @@ std::string gToken;
 std::string gMatchToken;
 std::string gSessionHex;
 std::string gSenderHex;
+std::string gRelayURL;
+unsigned int gReconnectAttempts = 0;
 NSURLSession* gSession = nil;
 NSURLSessionWebSocketTask* gSocket = nil;
 std::uint64_t gSequence = 1;
@@ -37,6 +39,12 @@ std::string ToString(NSString* value) {
 }
 NSString* ClientBuildID() {
     return ToNSString(std::string("ios-") + gBuildVersion + "-" + gGitCommitHash + "-pbmc1");
+}
+NSString* CompatibilityID() {
+    return ToNSString(std::string("paperboat-") + gBuildVersion + "-" + gGitCommitHash + "-pbmc1");
+}
+NSDictionary* ClientIdentity() {
+    return @{@"client_build": ClientBuildID(), @"platform": @"ios", @"compatibility_id": CompatibilityID()};
 }
 bool IsValidRoomCode(const std::string& code) {
     if (code.size() != 8) return false;
@@ -61,13 +69,15 @@ void SetError(const std::string& message) {
 std::vector<std::uint8_t> MakeHelloFrame() {
     std::string role;
     std::array<std::uint8_t,16> session{},sender{};
+    std::uint64_t sequence=0;
     {
         std::lock_guard<std::mutex> lock(gMutex);
         role=gSnapshot.role;
         session=DecodeHexID(gSessionHex);
         sender=DecodeHexID(gSenderHex);
+        sequence=gSequence++;
     }
-    NSString* payloadText=[NSString stringWithFormat:@"{\"protocol_version\":1,\"role\":\"%@\"}",ToNSString(role)];
+    NSString* payloadText=[NSString stringWithFormat:@"{\"protocol_version\":1,\"role\":\"%@\",\"platform\":\"ios\",\"compatibility_id\":\"%@\"}",ToNSString(role),CompatibilityID()];
     NSData* payload=[payloadText dataUsingEncoding:NSUTF8StringEncoding];
     const std::size_t length=payload.length;
     std::vector<std::uint8_t> frame(52+length,0);
@@ -75,7 +85,7 @@ std::vector<std::uint8_t> MakeHelloFrame() {
     frame[4]=0;frame[5]=1;frame[6]=1;frame[7]=0;
     std::copy(session.begin(),session.end(),frame.begin()+8);
     std::copy(sender.begin(),sender.end(),frame.begin()+24);
-    const std::uint64_t seq=gSequence++;
+    const std::uint64_t seq=sequence;
     for(int i=0;i<8;i++) frame[40+i]=static_cast<std::uint8_t>(seq>>(56-i*8));
     frame[48]=static_cast<std::uint8_t>(length>>24);
     frame[49]=static_cast<std::uint8_t>(length>>16);
@@ -84,11 +94,36 @@ std::vector<std::uint8_t> MakeHelloFrame() {
     if(length>0) std::copy(static_cast<const std::uint8_t*>(payload.bytes),static_cast<const std::uint8_t*>(payload.bytes)+length,frame.begin()+52);
     return frame;
 }
+void ConnectRelay(const std::string& relayURL,const std::string& token);
+void ScheduleReconnect() {
+    std::string relay, token;
+    unsigned int attempt = 0;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        if (gToken.empty() || gRelayURL.empty() || gReconnectAttempts >= 5 || gSnapshot.status == RoomStatus::Idle) return;
+        attempt = ++gReconnectAttempts;
+        relay = gRelayURL;
+        token = gToken;
+        gSnapshot.status = RoomStatus::Disconnected;
+        gSnapshot.message = "Relay disconnected; attempting to reconnect";
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(attempt * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        {
+            std::lock_guard<std::mutex> lock(gMutex);
+            if (gToken != token || gSocket != nil) return;
+        }
+        ConnectRelay(relay, token);
+    });
+}
 void ReceiveNext(NSURLSessionWebSocketTask* task) {
     [task receiveMessageWithCompletionHandler:^(NSURLSessionWebSocketMessage* message,NSError* error) {
         if(error!=nil) {
-            std::lock_guard<std::mutex> lock(gMutex);
-            if(gSocket==task) { gSnapshot.status=RoomStatus::Disconnected;gSnapshot.message="Relay disconnected";gSocket=nil; }
+            bool reconnect = false;
+            {
+                std::lock_guard<std::mutex> lock(gMutex);
+                if(gSocket==task) { gSnapshot.status=RoomStatus::Disconnected;gSnapshot.message="Relay disconnected";gSocket=nil;reconnect=true; }
+            }
+            if (reconnect) ScheduleReconnect();
             return;
         }
         NSData* data=message.data;
@@ -124,6 +159,7 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
                             gSnapshot.members=members.unsignedIntValue;
                             gSnapshot.status=RoomStatus::Connected;
                             gSnapshot.message="Connected to room relay";
+                            gReconnectAttempts=0;
                         }
                     }
                 }
@@ -182,15 +218,16 @@ void AcceptRoomResponse(NSDictionary* body) {
     std::string sender=ToString(body[@"sender_id"]);
     std::string token=ToString(body[@"token"]);
     std::string role=ToString(body[@"role"]);
+    std::string platform=ToString(body[@"platform"]);
     std::string relay=ToString(body[@"relay_url"]);
     NSNumber* playerIndexValue=body[@"player_index"];
     if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()
-       ||![playerIndexValue isKindOfClass:[NSNumber class]]||playerIndexValue.unsignedIntValue>=4
+       ||platform!="ios"||![playerIndexValue isKindOfClass:[NSNumber class]]||playerIndexValue.unsignedIntValue>=2
        ||(playerIndexValue.unsignedIntValue==0&&role!="host")
        ||(playerIndexValue.unsignedIntValue>0&&role!="guest")) {
         SetError("Invalid room service response");return;
     }
-    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.playerIndex=playerIndexValue.unsignedIntValue;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
+    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gRelayURL=relay;gReconnectAttempts=0;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.playerIndex=playerIndexValue.unsignedIntValue;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
     ConnectRelay(relay,token);
 }
 void PollMatchmaking() {
@@ -225,9 +262,7 @@ void PerformRoomRequest(bool join,const std::string& code) {
     NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod=@"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    if(!join) {
-        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];
-    }
+    request.HTTPBody=[NSJSONSerialization dataWithJSONObject:ClientIdentity() options:0 error:nil];
     NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
         if(error!=nil){SetError("Room service request failed");return;}
         NSInteger status=[(NSHTTPURLResponse*)response statusCode];
@@ -252,7 +287,7 @@ void FindMatch() {
     std::string base;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;gSnapshot.status=RoomStatus::Requesting;gSnapshot.message="Finding a compatible player";}
     if(base.empty()){SetError("Set the room service URL first");return;}while(!base.empty()&&base.back()=='/')base.pop_back();
     NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/queue")];if(url==nil){SetError("Invalid matchmaking URL");return;}
-    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:ClientIdentity() options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
         if(error!=nil){SetError("Could not enter matchmaking queue");return;}
         NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];NSInteger code=[(NSHTTPURLResponse*)response statusCode];
@@ -297,7 +332,7 @@ void LeaveRoom(){
     {
         std::lock_guard<std::mutex> lock(gMutex);
         base=gSnapshot.serviceUrl;code=gSnapshot.roomCode;token=gToken;socket=gSocket;gMatchToken.clear();
-        gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();
+        gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();gRelayURL.clear();gReconnectAttempts=0;
         gSnapshot.status=RoomStatus::Idle;gSnapshot.roomCode.clear();gSnapshot.role.clear();gSnapshot.members=0;gSnapshot.message="Left room";
     }
     [socket cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];\n    World::ResetRemotePlayerActors();

@@ -30,7 +30,7 @@ enum class MessageType : std::uint8_t {
 
 // Tick-stamped gameplay payloads. These are serialized independently of the
 // envelope so host and guest use the same deterministic wire representation.
-inline constexpr std::size_t MaxNetworkPlayers = 4;
+inline constexpr std::size_t MaxNetworkPlayers = 2;
 inline constexpr std::uint8_t MaxCharacterId = 10;
 
 struct CharacterSelectionMessage {
