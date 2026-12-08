@@ -272,7 +272,8 @@ bool CaptureEngineStateCheckpoint(std::uint32_t simulationTick, GameCheckpoint& 
         | static_cast<std::uint16_t>(gGameStatusPtr->mapID);
     checkpoint.stateBytes = SerializeLiveEngineState();
     checkpoint.stateHash = Digest(checkpoint.stateBytes);
-    return !checkpoint.stateBytes.empty() && checkpoint.stateBytes.size() <= MaxCheckpointStateBytes\n        && ValidateEngineStateCheckpoint(checkpoint);
+    return !checkpoint.stateBytes.empty() && checkpoint.stateBytes.size() <= MaxCheckpointStateBytes
+        && ValidateEngineStateCheckpoint(checkpoint);
 }
 
 bool ValidateEngineStateCheckpoint(const GameCheckpoint& checkpoint) {
