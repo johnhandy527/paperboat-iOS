@@ -4,14 +4,14 @@
 namespace PaperBoat::Online {
 
 void SetRoomServiceURL(const std::string& url) {
-    (void)url;
+    (void) url;
 }
 
 void CreateRoom() {
 }
 
 void JoinRoom(const std::string& code) {
-    (void)code;
+    (void) code;
 }
 
 void LeaveRoom() {
