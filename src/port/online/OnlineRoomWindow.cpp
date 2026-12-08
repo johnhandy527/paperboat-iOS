@@ -63,7 +63,7 @@ void OnlineRoomWindow::DrawElement() {
         if (ImGui::SmallButton("Copy")) {
             ImGui::SetClipboardText(snapshot.roomCode.c_str());
         }
-        ImGui::Text("Members: %u / 4", snapshot.members);
+        ImGui::Text("Members: %u / 2", snapshot.members);
         if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
             static const std::array<const char*, 11> characterNames { "Mario",   "Peach",   "Shy Guy", "Daisy",
                                                                       "Wario",   "Waluigi", "Yoshi",   "Birdo",
