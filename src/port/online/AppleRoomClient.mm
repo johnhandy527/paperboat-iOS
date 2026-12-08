@@ -33,6 +33,9 @@ std::string ToString(NSString* value) {
     const char* bytes = value.UTF8String;
     return bytes == nullptr ? std::string{} : std::string(bytes);
 }
+NSString* ClientBuildID() {
+    return ToNSString(std::string("ios-") + gBuildVersion + "-" + gGitCommitHash + "-pbmc1");
+}
 bool IsValidRoomCode(const std::string& code) {
     if (code.size() != 8) return false;
     const std::string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -173,8 +176,9 @@ void PerformRoomRequest(bool join,const std::string& code) {
     NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod=@"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    if(!join) const std::string clientBuild=std::string("ios-")+gBuildVersion+"-"+gGitCommitHash+"-pbmc1";
-    request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ToNSString(clientBuild)} options:0 error:nil];
+    if(!join) {
+        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];
+    }
     NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
         if(error!=nil){SetError("Room service request failed");return;}
         NSInteger status=[(NSHTTPURLResponse*)response statusCode];
@@ -199,7 +203,7 @@ void FindMatch() {
     std::string base;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;gSnapshot.status=RoomStatus::Requesting;gSnapshot.message="Finding a compatible player";}
     if(base.empty()){SetError("Set the room service URL first");return;}while(!base.empty()&&base.back()=='/')base.pop_back();
     NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/queue")];if(url==nil){SetError("Invalid matchmaking URL");return;}
-    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":@"PaperBoat-iOS"} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
         if(error!=nil){SetError("Could not enter matchmaking queue");return;}
         NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];NSInteger code=[(NSHTTPURLResponse*)response statusCode];
