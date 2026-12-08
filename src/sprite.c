@@ -26,6 +26,7 @@ BSS Quad* SpriteQuadCache;
 BSS s32 SpriteQuadCacheInfo[22]; // upper bytes: width, height; lower 16 bits: time left
 BSS s32 SpriteCurBaseRot[3];
 BSS s32 SpriteUpdateNotifyValue;
+static s32 gLuigiPlayerSpriteInstances[3] = { -1, -1, -1 };
 
 SpriteComponent** spr_allocate_components(s32);
 void spr_load_npc_extra_anims(SpriteAnimData*, u32*);
@@ -843,8 +844,6 @@ void spr_render_init(void) {
 // the native player action state. This keeps collision, movement, camera and
 // world interactions on the original player actor rather than creating a
 // decorative NPC that follows Mario.
-static s32 gLuigiPlayerSpriteInstances[3] = { -1, -1, -1 };
-
 static s32 spr_get_luigi_player_sprite_instance(s32 playerInstance) {
     if (playerInstance < 0 || playerInstance >= ARRAY_COUNT(gLuigiPlayerSpriteInstances)) {
         return -1;
