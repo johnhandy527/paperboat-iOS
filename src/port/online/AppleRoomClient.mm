@@ -27,6 +27,13 @@ std::string ToString(NSString* value) {
     const char* bytes = value.UTF8String;
     return bytes == nullptr ? std::string{} : std::string(bytes);
 }
+bool IsValidRoomCode(const std::string& code) {
+    if (code.size() != 8) return false;
+    const std::string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    return std::all_of(code.begin(), code.end(), [&alphabet](unsigned char character) {
+        return alphabet.find(static_cast<char>(character)) != std::string::npos;
+    });
+}
 bool IsHexID(const std::string& value) {
     return value.size() == 32 && std::all_of(value.begin(),value.end(),[](unsigned char c){return std::isxdigit(c)!=0;});
 }
@@ -173,7 +180,18 @@ void SetRoomServiceURL(const std::string& url) {
     gSnapshot.serviceUrl=url;
 }
 void CreateRoom(){PerformRoomRequest(false,{});}
-void JoinRoom(const std::string& code){if(code.empty()){SetError("Enter a room code");return;}PerformRoomRequest(true,code);}
+void JoinRoom(const std::string& code) {
+    std::string normalized = code;
+    normalized.erase(std::remove(normalized.begin(), normalized.end(), '-'), normalized.end());
+    std::transform(normalized.begin(), normalized.end(), normalized.begin(), [](unsigned char c) {
+        return static_cast<char>(std::toupper(c));
+    });
+    if (!IsValidRoomCode(normalized)) {
+        SetError("Enter a valid eight-character room code");
+        return;
+    }
+    PerformRoomRequest(true, normalized);
+}
 void LeaveRoom(){
     std::string base,code,token;
     NSURLSessionWebSocketTask* socket=nil;
