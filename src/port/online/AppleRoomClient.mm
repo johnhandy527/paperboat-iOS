@@ -47,11 +47,6 @@ void SetError(const std::string& message) {
     gSnapshot.status=RoomStatus::Error;
     gSnapshot.message=message;
 }
-void SetStatus(RoomStatus status,const std::string& message) {
-    std::lock_guard<std::mutex> lock(gMutex);
-    gSnapshot.status=status;
-    gSnapshot.message=message;
-}
 std::vector<std::uint8_t> MakeHelloFrame() {
     std::string role;
     std::array<std::uint8_t,16> session{},sender{};
@@ -130,11 +125,10 @@ void ConnectRelay(const std::string& relayURL,const std::string& token) {
     }];
 }
 void PerformRoomRequest(bool join,const std::string& code) {
-    std::string base,existingToken;
+    std::string base;
     {
         std::lock_guard<std::mutex> lock(gMutex);
         base=gSnapshot.serviceUrl;
-        existingToken=gToken;
         gSnapshot.status=RoomStatus::Requesting;
         gSnapshot.message=join?"Joining room":"Creating room";
     }
