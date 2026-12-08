@@ -25,6 +25,24 @@ The maximum payload is 65,536 bytes. The current client codec rejects unsupporte
 versions, unknown message types, zero identifiers, sequence zero, nonzero reserved
 flags, oversized payloads, truncated frames, and frames with trailing bytes.
 
+## Cross-language conformance vector
+
+The C++ client codec and Go relay parser must accept and produce the same bytes.
+This fixed v1 vector represents a guest `PartnerCommand` with session ID
+`11 00…00`, sender ID `22 00…00`, sequence 7, and payload
+`01 02 03 FE`:
+
+```text
+50 42 4D 43 00 01 03 00
+11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+22 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 07 00 00 00 04 01 02 03 FE
+```
+
+Both implementations include a test that compares against this exact vector.
+Changing field offsets, integer byte order, message values, or header size
+requires a protocol-version change and updated conformance tests.
+
 ## Message type values
 
 | Value | Name | Direction | Intent |
