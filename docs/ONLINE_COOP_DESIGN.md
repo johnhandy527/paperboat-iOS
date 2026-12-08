@@ -1,12 +1,12 @@
 # PaperBoat Online Co-op (iOS)
 
-Status: design and implementation kickoff. This document describes the first milestone; it does not claim that online play is implemented yet.
+Status: cross-platform implementation in progress. This document describes the intended PC-to-iPad co-op milestone; it does not claim that online play is already playable.
 
 ## Selected product decisions
 
-- Platform: iPhone/iPad build of PaperBoat (iOS deployment floor currently documented as iOS 16.3).
-- Session: four players total over the public internet, invited with a short room code.
-- Roles: Player 1 is Mario / session host; Players 2–4 are authenticated guest slots that can submit supported partner intents. The game integration must define how guest intents are arbitrated when the game has only one active partner turn; the room service does not imply three simultaneous partner characters.
+- Platforms: iOS/iPadOS paired with one desktop client (Windows, macOS, or Linux).
+- Session: exactly two players over the public internet: one iOS/iPadOS peer and one desktop peer, invited with a short room code.
+- Roles: Player 1 is the host and Player 2 is the guest. The host is authoritative for game progression; the guest submits supported gameplay input/partner intents.
 - ROM handling: each player supplies their own legally obtained ROM locally. ROMs and extracted game archives must never be uploaded to the room service.
 
 ## What "partner" means in the first playable milestone
@@ -47,12 +47,12 @@ All messages are versioned and bounded in size. Use a monotonically increasing s
 
 The envelope should include protocol_version, message_type, room_session_id, sender_id, and sequence. Payload schemas must be defined per message type; never deserialize arbitrary C++ objects or trust client-supplied game state.
 
-## Four-player room behavior
+## Cross-platform room behavior
 
-- Private rooms accept one host and up to three guests; a fifth member is rejected.
-- Automatic matchmaking groups exactly four clients with the same client-build identifier. A room is not allocated for a partial group.
-- Each peer receives a stable player index for the life of the room (host index 0; guests indices 1–3). Room-state messages advertise membership and capacity 4.
-- The relay forwards each authenticated peer frame to every other connected peer. The service validates identity, sequence, protocol, and role; the game host remains responsible for gameplay validation.
+- Private rooms accept exactly one iOS/iPadOS peer and one desktop peer; a third member is rejected. Same-platform pairs are rejected.
+- Automatic matchmaking pairs one iOS/iPadOS peer with one desktop peer using the same shared compatibility identifier. Platform-specific build identifiers may differ.
+- Each peer receives a stable player index for the life of the room (host index 0; guest index 1). Room-state messages advertise membership and capacity 2.
+- The relay forwards each authenticated peer frame to the other connected peer. The service validates identity, sequence, protocol, role, platform family, and shared compatibility ID; the game host remains responsible for gameplay validation.
 
 ## Implementation milestones
 
@@ -74,7 +74,7 @@ The envelope should include protocol_version, message_type, room_session_id, sen
 ### M3 — iOS UX and end-to-end tests
 - Add Online: Create Room / Join Room / Leave Room UI.
 - Show connection state, partner role, latency, and pause/reconnect status.
-- Test four-player matchmaking and relay fan-out with automated simulated clients; do not require or run two-iPad tests.
+- Test PC-to-iPad matchmaking and relay fan-out with one simulated iOS peer and one simulated desktop peer; same-platform matchmaking must be rejected.
 - Produce an unsigned IPA artifact; installation still requires a compatible sideloading/signing workflow.
 
 ## Risks and open engineering decisions
@@ -87,9 +87,9 @@ The envelope should include protocol_version, message_type, room_session_id, sen
 
 ## Acceptance criteria for the first playable co-op prototype
 
-- Four simulated clients can be assigned to one room; a fifth is rejected, and incompatible builds are not grouped.
-- All four clients agree on room membership, stable player indices, and protocol version.
-- Relay fan-out reaches all other connected peers without forwarding a frame back to its sender.
+- One simulated iOS peer and one simulated desktop peer can be paired; same-platform peers and incompatible compatibility IDs are rejected.
+- Both clients agree on room membership, stable player indices, platform identity, and protocol version.
+- Relay forwarding reaches the other peer without echoing a frame to its sender.
 - A guest can submit a supported partner intent; the host validates and applies it once.
 - A disconnected guest can rejoin with its room-scoped credential and recover from a host checkpoint.
 - No ROM, game asset archive, or save data is sent to the service.
