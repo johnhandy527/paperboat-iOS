@@ -35,6 +35,17 @@ int main() {
     ok &= Check(EncodeEnvelope(original, frame), "valid envelope encodes");
     ok &= Check(frame.size() == WireHeaderBytes + original.payload.size(), "wire size matches header and payload");
 
+    const std::vector<std::uint8_t> golden {
+        'P', 'B', 'M', 'C', 0x00, 0x01, 0x03, 0x00,
+        0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07,
+        0x00, 0x00, 0x00, 0x04, 0x01, 0x02, 0x03, 0xFE
+    };
+    ok &= Check(frame == golden, "v1 encoding matches the cross-language golden vector");
+
     Envelope decoded;
     ok &= Check(DecodeEnvelope(frame, decoded), "encoded envelope decodes");
     ok &= Check(decoded.protocolVersion == original.protocolVersion &&
@@ -47,6 +58,10 @@ int main() {
     auto truncated = frame;
     truncated.pop_back();
     ok &= Check(!DecodeEnvelope(truncated, decoded), "truncated frame is rejected");
+
+    auto zeroSender = frame;
+    for (std::size_t i = 24; i < 40; ++i) zeroSender[i] = 0;
+    ok &= Check(!DecodeEnvelope(zeroSender, decoded), "zero sender identifier is rejected");
 
     auto trailing = frame;
     trailing.push_back(0);
