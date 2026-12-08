@@ -10,16 +10,16 @@ int main() {
 
     if (!PaperBoat_SetLocalCharacterId(static_cast<std::uint8_t>(Characters::CharacterId::Luigi))
         || PaperBoat_GetLocalCharacterId() != static_cast<std::uint8_t>(Characters::CharacterId::Luigi)) {
-        std::cerr << "local playable-character selection was not retained\\n";
+        std::cerr << "local playable-character selection was not retained\n";
         return 1;
     }
     if (PaperBoat_SetLocalCharacterId(0xFF)
         || PaperBoat_GetLocalCharacterId() != static_cast<std::uint8_t>(Characters::CharacterId::Luigi)) {
-        std::cerr << "invalid local character selection was accepted\\n";
+        std::cerr << "invalid local character selection was accepted\n";
         return 1;
     }
     if (!PaperBoat_SetLocalCharacterId(static_cast<std::uint8_t>(Characters::CharacterId::Mario))) {
-        std::cerr << "could not restore default local character\\n";
+        std::cerr << "could not restore default local character\n";
         return 1;
     }
 
