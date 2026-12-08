@@ -1,0 +1,229 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+const (
+	protocolVersion = 1
+	maxFrameBytes = 52 + 64*1024
+	roomLifetime = 2*time.Hour
+	joinWindow = 10*time.Minute
+	roomCodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+)
+
+type Role string
+const ( RoleHost Role = "host"; RoleGuest Role = "guest" )
+
+type peer struct {
+	id [16]byte
+	role Role
+	tokenHash [32]byte
+	conn *websocket.Conn
+	out chan []byte
+	lastSequence uint64
+}
+type room struct {
+	mu sync.Mutex
+	code string
+	sessionID [16]byte
+	serviceID [16]byte
+	createdAt time.Time
+	expiresAt time.Time
+	joinExpiresAt time.Time
+	peers map[string]*peer
+	serviceSequence uint64
+}
+type credential struct { room *room; peer *peer }
+type RoomServer struct {
+	mu sync.Mutex
+	rooms map[string]*room
+	tokens map[[32]byte]credential
+	now func() time.Time
+}
+type roomResponse struct {
+	RoomCode string `json:"room_code"`
+	SessionID string `json:"session_id"`
+	SenderID string `json:"sender_id"`
+	Role Role `json:"role"`
+	Token string `json:"token"`
+	RelayURL string `json:"relay_url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+type errorResponse struct { Error string `json:"error"` }
+
+func NewRoomServer() *RoomServer {
+	return &RoomServer{rooms:make(map[string]*room),tokens:make(map[[32]byte]credential),now:time.Now}
+}
+func (s *RoomServer) Handler() http.Handler {
+	mux:=http.NewServeMux()
+	mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){writeJSON(w,200,map[string]string{"status":"ok"})})
+	mux.HandleFunc("POST /v1/rooms",s.createRoom)
+	mux.HandleFunc("POST /v1/rooms/{code}/join",s.joinRoom)
+	mux.HandleFunc("POST /v1/rooms/{code}/leave",s.leaveRoom)
+	mux.HandleFunc("GET /v1/relay",s.relay)
+	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		w.Header().Set("Cache-Control","no-store")
+		w.Header().Set("X-Content-Type-Options","nosniff")
+		w.Header().Set("Referrer-Policy","no-referrer")
+		mux.ServeHTTP(w,r)
+	})
+}
+func (s *RoomServer) createRoom(w http.ResponseWriter,r *http.Request) {
+	s.cleanupExpired()
+	var req struct { ClientBuild string `json:"client_build"` }
+	if r.Body!=nil { _=json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req) }
+	now:=s.now()
+	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(joinWindow),peers:make(map[string]*peer)}
+	if _,err:=rand.Read(rm.sessionID[:]);err!=nil {writeError(w,500,"internal_error");return}
+	if _,err:=rand.Read(rm.serviceID[:]);err!=nil {writeError(w,500,"internal_error");return}
+	p,token,err:=newPeer(RoleHost);if err!=nil{writeError(w,500,"internal_error");return}
+	rm.peers[idString(p.id)]=p
+	s.mu.Lock()
+	for attempts:=0;attempts<8;attempts++ {
+		code,e:=newRoomCode();if e!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
+		if _,exists:=s.rooms[code];!exists {rm.code=code;s.rooms[code]=rm;break}
+	}
+	if rm.code=="" {s.mu.Unlock();writeError(w,503,"room_capacity");return}
+	s.tokens[p.tokenHash]=credential{room:rm,peer:p}
+	s.mu.Unlock()
+	writeJSON(w,201,makeRoomResponse(r,rm,p,token))
+}
+func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
+	s.cleanupExpired()
+	code:=normalizeCode(r.PathValue("code"))
+	s.mu.Lock()
+	rm:=s.rooms[code]
+	if rm==nil{s.mu.Unlock();writeError(w,404,"room_not_found");return}
+	rm.mu.Lock()
+	s.mu.Unlock()
+	defer rm.mu.Unlock()
+	now:=s.now()
+	if now.After(rm.joinExpiresAt)||now.After(rm.expiresAt){writeError(w,410,"room_expired");return}
+	if len(rm.peers)>=2{writeError(w,409,"room_full");return}
+	p,token,err:=newPeer(RoleGuest);if err!=nil{writeError(w,500,"internal_error");return}
+	rm.peers[idString(p.id)]=p
+	s.mu.Lock();s.tokens[p.tokenHash]=credential{room:rm,peer:p};s.mu.Unlock()
+	writeJSON(w,201,makeRoomResponse(r,rm,p,token))
+}
+func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
+	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
+	cred.room.mu.Lock();delete(cred.room.peers,idString(cred.peer.id));cred.room.mu.Unlock()
+	s.mu.Lock();delete(s.tokens,cred.peer.tokenHash);s.mu.Unlock()
+	writeJSON(w,200,map[string]string{"status":"left"})
+}
+func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
+	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
+	rm,p:=cred.room,cred.peer
+	rm.mu.Lock()
+	if s.now().After(rm.expiresAt)||rm.peers[idString(p.id)]!=p{rm.mu.Unlock();writeError(w,410,"room_expired");return}
+	rm.mu.Unlock()
+	conn,err:=websocket.Accept(w,r,&websocket.AcceptOptions{InsecureSkipVerify:false});if err!=nil{return}
+	defer conn.Close(websocket.StatusNormalClosure,"")
+	conn.SetReadLimit(maxFrameBytes)
+	rm.mu.Lock()
+	if p.conn!=nil{_ = p.conn.Close(websocket.StatusPolicyViolation,"replaced by reconnect")}
+	p.conn=conn;p.out=make(chan []byte,32);out:=p.out
+	rm.mu.Unlock()
+	done:=make(chan struct{})
+	go func(){
+		defer close(done)
+		for {
+			select {
+			case frame:=<-out:
+				ctx,cancel:=context.WithTimeout(r.Context(),10*time.Second)
+				err:=conn.Write(ctx,websocket.MessageBinary,frame);cancel()
+				if err!=nil{return}
+			case <-r.Context().Done():return
+			}
+		}
+	}()
+	s.broadcastRoomState(rm)
+	for {
+		typ,frame,readErr:=conn.Read(r.Context())
+		if readErr!=nil{break}
+		if typ!=websocket.MessageBinary||!validClientFrame(rm,p,frame){_ = conn.Close(websocket.StatusPolicyViolation,"invalid protocol frame");break}
+		rm.mu.Lock()
+		if p.conn!=conn{rm.mu.Unlock();break}
+		targets:=make([]chan []byte,0,1)
+		for _,other:=range rm.peers{if other!=p&&other.out!=nil{targets=append(targets,other.out)}}
+		rm.mu.Unlock()
+		for _,target:=range targets{select{case target<-frame:default:_ = conn.Close(websocket.StatusPolicyViolation,"relay backpressure")}}
+	}
+	rm.mu.Lock();if p.conn==conn{p.conn=nil;p.out=nil};rm.mu.Unlock()
+	_ = conn.Close(websocket.StatusNormalClosure,"disconnected")
+	<-done
+	s.broadcastRoomState(rm)
+}
+func (s *RoomServer) broadcastRoomState(rm *room) {
+	rm.mu.Lock();defer rm.mu.Unlock()
+	payload,_:=json.Marshal(map[string]any{"members":len(rm.peers),"capacity":2,"expires_at":rm.expiresAt.UTC().Format(time.RFC3339)})
+	rm.serviceSequence++
+	frame:=encodeServiceFrame(rm.sessionID,rm.serviceID,rm.serviceSequence,2,payload)
+	for _,p:=range rm.peers{if p.out!=nil{select{case p.out<-frame:default:}}}
+}
+func (s *RoomServer) authenticate(r *http.Request)(credential,bool){
+	header:=r.Header.Get("Authorization")
+	if !strings.HasPrefix(header,"Bearer "){return credential{},false}
+	token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
+	if token==""||len(token)>128{return credential{},false}
+	hash:=sha256.Sum256([]byte(token))
+	s.mu.Lock();defer s.mu.Unlock()
+	cred,ok:=s.tokens[hash]
+	if !ok||s.now().After(cred.room.expiresAt){return credential{},false}
+	return cred,true
+}
+func (s *RoomServer) cleanupExpired(){
+	now:=s.now();s.mu.Lock();defer s.mu.Unlock()
+	for code,rm:=range s.rooms{if now.After(rm.expiresAt){delete(s.rooms,code);for _,p:=range rm.peers{delete(s.tokens,p.tokenHash)}}}
+}
+func newPeer(role Role)(*peer,string,error){
+	var id [16]byte;raw:=make([]byte,32)
+	if _,err:=rand.Read(id[:]);err!=nil{return nil,"",err}
+	if _,err:=rand.Read(raw);err!=nil{return nil,"",err}
+	token:=base64.RawURLEncoding.EncodeToString(raw)
+	return &peer{id:id,role:role,tokenHash:sha256.Sum256([]byte(token))},token,nil
+}
+func newRoomCode()(string,error){
+	raw:=make([]byte,8);if _,err:=rand.Read(raw);err!=nil{return "",err}
+	var b strings.Builder;for _,v:=range raw{b.WriteByte(roomCodeAlphabet[int(v)&31])};return b.String(),nil
+}
+func idString(id [16]byte)string{return hex.EncodeToString(id[:])}
+func normalizeCode(code string)string{return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code),"-",""))}
+func makeRoomResponse(r *http.Request,rm *room,p *peer,token string)roomResponse{
+	scheme:="https";if r.TLS==nil{scheme="http"}
+	return roomResponse{RoomCode:rm.code,SessionID:idString(rm.sessionID),SenderID:idString(p.id),Role:p.role,Token:token,RelayURL:scheme+"://"+r.Host+"/v1/relay",ExpiresAt:rm.expiresAt.UTC()}
+}
+func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
+func writeError(w http.ResponseWriter,status int,code string){writeJSON(w,status,errorResponse{Error:code})}
+func validClientFrame(rm *room,p *peer,frame []byte)bool{
+	if len(frame)<52||len(frame)>maxFrameBytes||string(frame[:4])!="PBMC"||binary.BigEndian.Uint16(frame[4:6])!=protocolVersion||frame[7]!=0{return false}
+	typ:=frame[6];if typ<1||typ>8{return false}
+	if string(frame[8:24])!=string(rm.sessionID[:])||string(frame[24:40])!=string(p.id[:]){return false}
+	seq:=binary.BigEndian.Uint64(frame[40:48]);payloadLen:=binary.BigEndian.Uint32(frame[48:52])
+	if seq==0||payloadLen>64*1024||len(frame)!=52+int(payloadLen){return false}
+	if typ==2||typ==8{return false}
+	if p.role==RoleGuest&&typ!=1&&typ!=3&&typ!=7{return false}
+	if p.role==RoleHost&&typ!=1&&typ!=4&&typ!=5&&typ!=6&&typ!=7{return false}
+	rm.mu.Lock();defer rm.mu.Unlock()
+	if seq<=p.lastSequence{return false};p.lastSequence=seq;return true
+}
+func encodeServiceFrame(sessionID,senderID [16]byte,sequence uint64,typ byte,payload []byte)[]byte{
+	frame:=make([]byte,52+len(payload));copy(frame[:4],[]byte("PBMC"))
+	binary.BigEndian.PutUint16(frame[4:6],protocolVersion);frame[6]=typ
+	copy(frame[8:24],sessionID[:]);copy(frame[24:40],senderID[:])
+	binary.BigEndian.PutUint64(frame[40:48],sequence);binary.BigEndian.PutUint32(frame[48:52],uint32(len(payload)))
+	copy(frame[52:],payload);return frame
+}
