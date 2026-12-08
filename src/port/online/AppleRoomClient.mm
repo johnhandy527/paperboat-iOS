@@ -180,7 +180,7 @@ void PerformRoomRequest(bool join,const std::string& code) {
     request.HTTPMethod=@"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     if(!join) {
-        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];
+        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"platform":@"ios", @"compatibility_id":CompatibilityID(), @"client_build":ClientBuildID()} options:0 error:nil];
     }
     NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
         if(error!=nil){SetError("Room service request failed");return;}
