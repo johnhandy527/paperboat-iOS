@@ -5,6 +5,8 @@
 
 namespace PaperBoat::Online {
 
+struct GameCheckpoint;
+
 enum class RoomStatus {
     Idle,
     Requesting,
@@ -34,5 +36,6 @@ void LeaveRoom();
 RoomSnapshot GetRoomSnapshot();
 bool SendCharacterSelection(std::uint8_t characterId, std::uint32_t effectiveTick);
 bool SendPlayerInput(std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY, std::uint32_t tick);
+bool SendGameCheckpoint(const GameCheckpoint& checkpoint);
 
 } // namespace PaperBoat::Online
