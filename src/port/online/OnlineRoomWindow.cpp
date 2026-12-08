@@ -61,7 +61,7 @@ void OnlineRoomWindow::DrawElement() {
         if (ImGui::SmallButton("Copy")) {
             ImGui::SetClipboardText(snapshot.roomCode.c_str());
         }
-        ImGui::Text("Members: %u / 2", snapshot.members);
+        ImGui::Text("Members: %u / 4", snapshot.members);
         if (ImGui::Button("Leave room")) {
             PaperBoat::Online::LeaveRoom();
         }
