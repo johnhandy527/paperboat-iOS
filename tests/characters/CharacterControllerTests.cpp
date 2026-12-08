@@ -25,20 +25,20 @@ int main() {
 
     PlayerController yoshi(CharacterId::Yoshi);
     ok &= Check(yoshi.GetAbility() == AbilityId::FlutterJump, "Yoshi has flutter jump ability");
-    yoshi.Tick({InputRight | InputJump}, 1.0f / SimulationHz);
+    yoshi.Tick({static_cast<std::uint16_t>(InputRight | InputJump)}, 1.0f / SimulationHz);
     ok &= Check(yoshi.GetState().positionX > 0.0f, "right input advances player");
     ok &= Check(!yoshi.GetState().grounded, "jump leaves ground");
     const float beforeFlutter = yoshi.GetState().velocityY;
-    yoshi.Tick({InputAbility}, 1.0f / SimulationHz);
+    yoshi.Tick({static_cast<std::uint16_t>(InputAbility)}, 1.0f / SimulationHz);
     ok &= Check(yoshi.GetState().velocityY >= beforeFlutter, "Yoshi flutter ability sustains upward motion");
 
     PlayerController wario(CharacterId::Wario);
-    wario.Tick({InputRight | InputAbility}, 1.0f / SimulationHz);
+    wario.Tick({static_cast<std::uint16_t>(InputRight | InputAbility)}, 1.0f / SimulationHz);
     ok &= Check(wario.GetState().velocityX > 0.0f, "Wario charge propels forward");
     ok &= Check(!wario.CanUseAbility(), "ability cooldown is applied");
 
     const auto tickBeforeInvalid = wario.GetState().tick;
-    wario.Tick({InputRight}, -1.0f);
+    wario.Tick({static_cast<std::uint16_t>(InputRight)}, -1.0f);
     ok &= Check(wario.GetState().tick == tickBeforeInvalid, "invalid delta time is ignored");
 
     PlayerController birdo(CharacterId::Birdo);
