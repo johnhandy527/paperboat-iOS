@@ -13,7 +13,7 @@ namespace PaperBoat::World {
 // transforms; this bridge transports intent and character identity into it.
 struct RemotePlayerActor {
     bool active = false;
-    CharacterId character = CharacterId::Mario;
+    Characters::CharacterId character = Characters::CharacterId::Mario;
     Online::PlayerInputMessage input{};
     std::uint32_t inputTick = 0;
     std::uint32_t selectionTick = 0;
