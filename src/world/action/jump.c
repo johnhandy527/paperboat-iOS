@@ -1,5 +1,6 @@
 #include "common.h"
 #include "sprite/player.h"
+#include "port/characters/PlayableCharacterEngine.h"
 
 extern f32 JumpedOnSwitchX;
 extern f32 JumpedOnSwitchZ;
@@ -24,6 +25,14 @@ void initialize_jump(void) {
     playerStatus->jumpFromHeight = playerStatus->pos.y;
 
     phys_init_integrator_for_current_state();
+
+    // Luigi's native movement trait is a stronger regular jump. Apply the
+    // impulse adjustment after the engine initializes its real gravity
+    // integrator so floor collision, landing and jump timing remain native.
+    if (playerStatus->actionState == ACTION_STATE_JUMP
+        && PaperBoat_GetLocalCharacterId() == PAPERBOAT_CHARACTER_LUIGI) {
+        playerStatus->gravityIntegrator[0] *= 1.08f;
+    }
 
     if (playerStatus->animFlags & PA_FLAG_8BIT_MARIO) {
         anim = ANIM_MarioW3_8bit_Jump;
