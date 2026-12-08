@@ -90,9 +90,9 @@ int main() {
                 decodedSelection.characterId == selection.characterId &&
                 decodedSelection.effectiveTick == selection.effectiveTick, "character selection round trip preserves fields");
     auto invalidSelection = selection;
-    invalidSelection.characterId = 9;
+    invalidSelection.characterId = 11;
     ok &= Check(!EncodeCharacterSelection(invalidSelection, selectionPayload), "unknown character selection is rejected");
-    ok &= Check(!DecodeCharacterSelection(std::vector<std::uint8_t>{0, 9, 0, 0, 0, 1}, decodedSelection),
+    ok &= Check(!DecodeCharacterSelection(std::vector<std::uint8_t>{0, 11, 0, 0, 0, 1}, decodedSelection),
                 "unknown character selection payload is rejected");
 
     PlayerInputMessage input {1, 0x1234, -100, 97, 0x10203040};
