@@ -125,7 +125,8 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
                         }
                     } else if(envelope.type==MessageType::GameCheckpoint) {
                         GameCheckpoint checkpoint;
-                        if (gSnapshot.role == "host"
+                        const RoomSnapshot room = GetRoomSnapshot();
+                        if (room.role == "host"
                             || !DecodeGameCheckpoint(envelope.payload, checkpoint)
                             || !ValidateEngineStateCheckpoint(checkpoint)) {
                             SetError("Rejected invalid host checkpoint");
