@@ -9,6 +9,7 @@ enum class RoomStatus {
     Idle,
     Requesting,
     Connecting,
+    Searching,
     Connected,
     Disconnected,
     Error
@@ -25,6 +26,8 @@ struct RoomSnapshot {
 
 void SetRoomServiceURL(const std::string& url);
 void CreateRoom();
+void FindMatch();
+void CancelMatch();
 void JoinRoom(const std::string& code);
 void LeaveRoom();
 RoomSnapshot GetRoomSnapshot();
