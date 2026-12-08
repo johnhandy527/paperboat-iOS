@@ -1,14 +1,14 @@
 #pragma once
 
-#include <cstdint>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void PaperBoat_QueueHostInput(std::uint8_t playerIndex, std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY);
-void PaperBoat_AdvanceHostTick(std::uint32_t tick, std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY);
-void PaperBoat_PublishHostCheckpoint(std::uint32_t tick);
+void PaperBoat_QueueHostInput(uint8_t playerIndex, uint16_t buttons, int8_t stickX, int8_t stickY);
+void PaperBoat_AdvanceHostTick(uint32_t tick, uint16_t buttons, int8_t stickX, int8_t stickY);
+void PaperBoat_PublishHostCheckpoint(uint32_t tick);
 
 #ifdef __cplusplus
 }
