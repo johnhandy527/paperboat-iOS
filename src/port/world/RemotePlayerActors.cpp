@@ -10,6 +10,7 @@ namespace {
     std::array<RemotePlayerActor, Online::MaxNetworkPlayers> gRemoteActors {};
     std::atomic<std::uint8_t> gLocalCharacterId { static_cast<std::uint8_t>(Characters::CharacterId::Mario) };
     std::atomic<std::uint8_t> gLastPublishedLocalCharacterId { 0xFF };
+    std::atomic<bool> gLuigiSpringJumpPending { false };
 }
 
 void ResetRemotePlayerActors() {
@@ -75,6 +76,7 @@ int PaperBoat_SetLocalCharacterId(std::uint8_t characterId) {
     if (characterId >= static_cast<std::uint8_t>(PaperBoat::Characters::CharacterId::Count))
         return 0;
     PaperBoat::World::gLocalCharacterId.store(characterId);
+    PaperBoat::World::gLuigiSpringJumpPending.store(false);
     // A new room or explicit reselection must be announced even when the
     // selected character has not changed since the previous session.
     PaperBoat::World::gLastPublishedLocalCharacterId.store(0xFF);
@@ -82,6 +84,14 @@ int PaperBoat_SetLocalCharacterId(std::uint8_t characterId) {
 }
 std::uint8_t PaperBoat_GetLocalCharacterId(void) {
     return PaperBoat::World::gLocalCharacterId.load();
+}
+void PaperBoat_QueueLuigiSpringJump(void) {
+    if (PaperBoat::World::gLocalCharacterId.load() == PAPERBOAT_CHARACTER_LUIGI) {
+        PaperBoat::World::gLuigiSpringJumpPending.store(true);
+    }
+}
+int PaperBoat_ConsumeLuigiSpringJump(void) {
+    return PaperBoat::World::gLuigiSpringJumpPending.exchange(false) ? 1 : 0;
 }
 int PaperBoat_ApplyRemoteCharacterSelection(std::uint8_t slot, std::uint8_t character, std::uint32_t tick) {
     return PaperBoat::World::ApplyRemoteCharacterSelection({ slot, character, tick }) ? 1 : 0;

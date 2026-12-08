@@ -31,13 +31,14 @@ void initialize_jump(void) {
     // integrator so floor collision, landing and jump timing remain native.
     if (playerStatus->actionState == ACTION_STATE_JUMP
         && PaperBoat_GetLocalCharacterId() == PAPERBOAT_CHARACTER_LUIGI) {
-        const int springJump = PaperBoat_ShouldTriggerLuigiSpringJump(
-            PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons);
+        const int springJump = PaperBoat_ConsumeLuigiSpringJump();
         // C-down gives Luigi a one-shot spring launch through the native jump
         // integrator; gravity, collision, camera tracking and landing stay native.
         playerStatus->gravityIntegrator[0] *= springJump
             ? PAPERBOAT_LUIGI_SPRING_JUMP_IMPULSE_SCALE
             : PAPERBOAT_LUIGI_JUMP_IMPULSE_SCALE;
+    } else {
+        PaperBoat_ConsumeLuigiSpringJump();
     }
 
     if (playerStatus->animFlags & PA_FLAG_8BIT_MARIO) {

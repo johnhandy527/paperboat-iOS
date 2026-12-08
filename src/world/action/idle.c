@@ -87,6 +87,7 @@ void action_update_idle(void) {
 
     if (!firstFrame && PaperBoat_ShouldTriggerLuigiSpringJump(
             PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons)) {
+        PaperBoat_QueueLuigiSpringJump();
         set_action_state(ACTION_STATE_JUMP);
         return;
     }

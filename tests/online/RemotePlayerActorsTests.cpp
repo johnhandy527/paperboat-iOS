@@ -20,6 +20,18 @@ int main() {
         std::cerr << "Luigi spring-jump input gating is incorrect\n";
         return 1;
     }
+    PaperBoat_QueueLuigiSpringJump();
+    if (!PaperBoat_ConsumeLuigiSpringJump() || PaperBoat_ConsumeLuigiSpringJump()) {
+        std::cerr << "Luigi spring-jump request was not consumed exactly once\n";
+        return 1;
+    }
+    PaperBoat_SetLocalCharacterId(PAPERBOAT_CHARACTER_MARIO);
+    PaperBoat_QueueLuigiSpringJump();
+    if (PaperBoat_ConsumeLuigiSpringJump()) {
+        std::cerr << "non-Luigi character queued a spring jump\n";
+        return 1;
+    }
+    PaperBoat_SetLocalCharacterId(PAPERBOAT_CHARACTER_LUIGI);
     if (PaperBoat_SetLocalCharacterId(0xFF)
         || PaperBoat_GetLocalCharacterId() != static_cast<std::uint8_t>(Characters::CharacterId::Luigi)) {
         std::cerr << "invalid local character selection was accepted\n";

@@ -35,6 +35,8 @@ static inline int PaperBoat_ShouldTriggerLuigiSpringJump(uint8_t characterId, ui
 // authoritative input tick.
 int PaperBoat_SetLocalCharacterId(uint8_t characterId);
 uint8_t PaperBoat_GetLocalCharacterId(void);
+void PaperBoat_QueueLuigiSpringJump(void);
+int PaperBoat_ConsumeLuigiSpringJump(void);
 
 #ifdef __cplusplus
 }

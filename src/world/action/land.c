@@ -65,6 +65,7 @@ void action_update_land(void) {
 
     if (jumpInputCheck == 0 && PaperBoat_ShouldTriggerLuigiSpringJump(
             PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons)) {
+        PaperBoat_QueueLuigiSpringJump();
         set_action_state(ACTION_STATE_JUMP);
         return;
     }
