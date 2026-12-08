@@ -12,7 +12,7 @@ namespace {
 
     bool IsKnownMessageType(std::uint8_t value) {
         return value >= static_cast<std::uint8_t>(MessageType::Hello)
-            && value <= static_cast<std::uint8_t>(MessageType::Error);
+            && value <= static_cast<std::uint8_t>(MessageType::PlayerInput);
     }
 
     bool IsNonZero(const std::array<std::uint8_t, 16>& value) {
@@ -109,6 +109,56 @@ bool DecodeEnvelope(std::span<const std::uint8_t> frame, Envelope& output) {
     }
     decoded.payload.assign(frame.begin() + WireHeaderBytes, frame.end());
     output = std::move(decoded);
+    return true;
+}
+
+bool EncodeCharacterSelection(const CharacterSelectionMessage& message, std::vector<std::uint8_t>& output) {
+    output.clear();
+    if (message.playerIndex >= MaxNetworkPlayers || message.characterId > MaxCharacterId) {
+        return false;
+    }
+    output.push_back(message.playerIndex);
+    output.push_back(message.characterId);
+    WriteU32(output, message.effectiveTick);
+    return true;
+}
+
+bool DecodeCharacterSelection(std::span<const std::uint8_t> payload, CharacterSelectionMessage& output) {
+    if (payload.size() != 6 || payload[0] >= MaxNetworkPlayers || payload[1] > MaxCharacterId) {
+        return false;
+    }
+    CharacterSelectionMessage decoded;
+    decoded.playerIndex = payload[0];
+    decoded.characterId = payload[1];
+    decoded.effectiveTick = ReadU32(payload, 2);
+    output = decoded;
+    return true;
+}
+
+bool EncodePlayerInput(const PlayerInputMessage& message, std::vector<std::uint8_t>& output) {
+    output.clear();
+    if (message.playerIndex >= MaxNetworkPlayers) {
+        return false;
+    }
+    output.push_back(message.playerIndex);
+    WriteU16(output, message.buttons);
+    output.push_back(static_cast<std::uint8_t>(message.stickX));
+    output.push_back(static_cast<std::uint8_t>(message.stickY));
+    WriteU32(output, message.tick);
+    return true;
+}
+
+bool DecodePlayerInput(std::span<const std::uint8_t> payload, PlayerInputMessage& output) {
+    if (payload.size() != 9 || payload[0] >= MaxNetworkPlayers) {
+        return false;
+    }
+    PlayerInputMessage decoded;
+    decoded.playerIndex = payload[0];
+    decoded.buttons = ReadU16(payload, 1);
+    decoded.stickX = static_cast<std::int8_t>(payload[3]);
+    decoded.stickY = static_cast<std::int8_t>(payload[4]);
+    decoded.tick = ReadU32(payload, 5);
+    output = decoded;
     return true;
 }
 
