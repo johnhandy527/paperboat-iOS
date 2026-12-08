@@ -117,6 +117,18 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
                         if(DecodePlayerInput(envelope.payload,input) && input.playerIndex!=localPlayer) {
                             World::ApplyRemotePlayerInput(input);
                         }
+                    } else if(envelope.type==MessageType::GameCheckpoint) {
+                        GameCheckpoint checkpoint;
+                        if (gSnapshot.role == "host"
+                            || !DecodeGameCheckpoint(envelope.payload, checkpoint)
+                            || !ValidateEngineStateCheckpoint(checkpoint)) {
+                            SetError("Rejected invalid host checkpoint");
+                        } else {
+                            std::lock_guard<std::mutex> lock(gMutex);
+                            gSnapshot.message = "Host checkpoint received at tick "
+                                + std::to_string(checkpoint.simulationTick)
+                                + "; payload checksum verified (engine restore is not yet implemented)";
+                        }
                     } else if(envelope.type==MessageType::RoomState) {
                         NSData* stateData=[NSData dataWithBytes:envelope.payload.data() length:envelope.payload.size()];
                         NSDictionary* state=[NSJSONSerialization JSONObjectWithData:stateData options:0 error:nil];
