@@ -27,8 +27,8 @@ void OnlineRoomWindow::DrawElement() {
     }
 
     ImGui::TextWrapped(
-        "Create a private room or join a partner over the internet. Pair one iPad with one PC; both players need a compatible "
-        "game revision and their own local ROM."
+        "Create a private room or join a partner over the internet. Pair an iPad with a PC. "
+        "Both players need a compatible game revision and their own local ROM."
     );
     ImGui::Spacing();
     ImGui::TextUnformatted("Room service URL");
