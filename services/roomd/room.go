@@ -21,6 +21,7 @@ const (
 	maxFrameBytes = 52 + 64*1024
 	roomLifetime = 2*time.Hour
 	joinWindow = 10*time.Minute
+	matchWait = 2*time.Minute
 	roomCodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 )
 
@@ -47,11 +48,14 @@ type room struct {
 	serviceSequence uint64
 }
 type credential struct { room *room; peer *peer }
+type matchTicket struct { tokenHash [32]byte; clientBuild string; createdAt time.Time; expiresAt time.Time; result *roomResponse }
 type RoomServer struct {
 	mu sync.Mutex
 	rooms map[string]*room
 	tokens map[[32]byte]credential
 	now func() time.Time
+	matchTickets map[[32]byte]*matchTicket
+	waiting []*matchTicket
 }
 type roomResponse struct {
 	RoomCode string `json:"room_code"`
@@ -65,7 +69,7 @@ type roomResponse struct {
 type errorResponse struct { Error string `json:"error"` }
 
 func NewRoomServer() *RoomServer {
-	return &RoomServer{rooms:make(map[string]*room),tokens:make(map[[32]byte]credential),now:time.Now}
+	return &RoomServer{rooms:make(map[string]*room),tokens:make(map[[32]byte]credential),matchTickets:make(map[[32]byte]*matchTicket),now:time.Now}
 }
 func (s *RoomServer) Handler() http.Handler {
 	mux:=http.NewServeMux()
@@ -74,6 +78,9 @@ func (s *RoomServer) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/rooms/{code}/join",s.joinRoom)
 	mux.HandleFunc("POST /v1/rooms/{code}/leave",s.leaveRoom)
 	mux.HandleFunc("GET /v1/relay",s.relay)
+	mux.HandleFunc("POST /v1/matchmaking/queue",s.queueMatch)
+	mux.HandleFunc("GET /v1/matchmaking/status",s.matchStatus)
+	mux.HandleFunc("POST /v1/matchmaking/cancel",s.cancelMatch)
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		w.Header().Set("Cache-Control","no-store")
 		w.Header().Set("X-Content-Type-Options","nosniff")
@@ -81,6 +88,53 @@ func (s *RoomServer) Handler() http.Handler {
 		mux.ServeHTTP(w,r)
 	})
 }
+func (s *RoomServer) queueMatch(w http.ResponseWriter, r *http.Request) {
+    s.cleanupExpired()
+    var req struct { ClientBuild string `json:"client_build"` }
+    if r.Body == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil { writeError(w,400,"invalid_request"); return }
+    req.ClientBuild = strings.TrimSpace(req.ClientBuild)
+    if req.ClientBuild == "" || len(req.ClientBuild) > 64 { writeError(w,400,"invalid_client_build"); return }
+    raw := make([]byte,32); if _,err:=rand.Read(raw); err!=nil { writeError(w,500,"internal_error"); return }
+    token := base64.RawURLEncoding.EncodeToString(raw)
+    ticket := &matchTicket{tokenHash:sha256.Sum256([]byte(token)),clientBuild:req.ClientBuild,createdAt:s.now(),expiresAt:s.now().Add(matchWait)}
+    s.mu.Lock()
+    var opponent *matchTicket
+    for _,waiting := range s.waiting { if waiting!=nil && waiting.result==nil && waiting.clientBuild==ticket.clientBuild && s.now().Before(waiting.expiresAt) { opponent=waiting; break } }
+    if opponent==nil { s.matchTickets[ticket.tokenHash]=ticket; s.waiting=append(s.waiting,ticket); s.mu.Unlock(); writeJSON(w,202,map[string]any{"status":"searching","ticket":token,"expires_at":ticket.expiresAt.UTC()}); return }
+    host,hostToken,hostErr:=newPeer(RoleHost); guest,guestToken,guestErr:=newPeer(RoleGuest)
+    if hostErr!=nil || guestErr!=nil { s.mu.Unlock(); writeError(w,500,"internal_error"); return }
+    now:=s.now(); rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(roomLifetime),peers:make(map[string]*peer)}
+    if _,err:=rand.Read(rm.sessionID[:]); err!=nil { s.mu.Unlock(); writeError(w,500,"internal_error"); return }
+    if _,err:=rand.Read(rm.serviceID[:]); err!=nil { s.mu.Unlock(); writeError(w,500,"internal_error"); return }
+    for attempts:=0;attempts<8;attempts++ { code,err:=newRoomCode(); if err!=nil { s.mu.Unlock();writeError(w,500,"internal_error");return }; if _,exists:=s.rooms[code];!exists { rm.code=code;break } }
+    if rm.code=="" { s.mu.Unlock();writeError(w,503,"room_capacity");return }
+    rm.peers[idString(host.id)]=host; rm.peers[idString(guest.id)]=guest; s.rooms[rm.code]=rm
+    s.tokens[host.tokenHash]=credential{room:rm,peer:host}; s.tokens[guest.tokenHash]=credential{room:rm,peer:guest}
+    hostResult:=makeRoomResponse(r,rm,host,hostToken); guestResult:=makeRoomResponse(r,rm,guest,guestToken)
+    opponent.result=&hostResult; opponent.expiresAt=rm.expiresAt; ticket.result=&guestResult; ticket.expiresAt=rm.expiresAt
+    s.matchTickets[ticket.tokenHash]=ticket; s.waiting=removeWaiting(s.waiting,opponent); s.mu.Unlock()
+    writeJSON(w,200,map[string]any{"status":"matched","room":guestResult})
+}
+
+func (s *RoomServer) matchStatus(w http.ResponseWriter,r *http.Request) {
+    token,ok:=bearerToken(r); if !ok { writeError(w,401,"unauthorized");return }
+    hash:=sha256.Sum256([]byte(token)); s.mu.Lock(); ticket:=s.matchTickets[hash]
+    if ticket==nil || s.now().After(ticket.expiresAt) { delete(s.matchTickets,hash);s.mu.Unlock();writeError(w,404,"match_ticket_expired");return }
+    if ticket.result==nil { s.mu.Unlock();writeJSON(w,200,map[string]any{"status":"searching"});return }
+    result:=*ticket.result; s.mu.Unlock(); writeJSON(w,200,map[string]any{"status":"matched","room":result})
+}
+
+func (s *RoomServer) cancelMatch(w http.ResponseWriter,r *http.Request) {
+    token,ok:=bearerToken(r);if !ok {writeError(w,401,"unauthorized");return}
+    hash:=sha256.Sum256([]byte(token));s.mu.Lock();ticket:=s.matchTickets[hash]
+    if ticket==nil {s.mu.Unlock();writeError(w,404,"match_ticket_expired");return}
+    if ticket.result!=nil {s.mu.Unlock();writeError(w,409,"already_matched");return}
+    delete(s.matchTickets,hash);s.waiting=removeWaiting(s.waiting,ticket);s.mu.Unlock();writeJSON(w,200,map[string]string{"status":"cancelled"})
+}
+
+func removeWaiting(queue []*matchTicket,target *matchTicket) []*matchTicket { result:=queue[:0];for _,ticket:=range queue {if ticket!=target {result=append(result,ticket)}};return result }
+func removeExpiredWaiting(queue []*matchTicket,now time.Time) []*matchTicket { result:=queue[:0];for _,ticket:=range queue {if ticket!=nil && ticket.result==nil && now.Before(ticket.expiresAt) {result=append(result,ticket)}};return result }
+func bearerToken(r *http.Request) (string,bool) { header:=r.Header.Get("Authorization");if !strings.HasPrefix(header,"Bearer ") {return "",false};token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "));return token,token!=""&&len(token)<=128 }
 func (s *RoomServer) createRoom(w http.ResponseWriter,r *http.Request) {
 	s.cleanupExpired()
 	var req struct { ClientBuild string `json:"client_build"` }
@@ -205,10 +259,8 @@ func (s *RoomServer) broadcastRoomState(rm *room) {
 	for _,p:=range rm.peers{if p.out!=nil{select{case p.out<-frame:default:}}}
 }
 func (s *RoomServer) authenticate(r *http.Request)(credential,bool){
-	header:=r.Header.Get("Authorization")
-	if !strings.HasPrefix(header,"Bearer "){return credential{},false}
-	token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
-	if token==""||len(token)>128{return credential{},false}
+	token,valid:=bearerToken(r)
+	if !valid { return credential{},false }
 	hash:=sha256.Sum256([]byte(token))
 	s.mu.Lock();defer s.mu.Unlock()
 	cred,ok:=s.tokens[hash]
@@ -219,6 +271,8 @@ func (s *RoomServer) cleanupExpired(){
 	now:=s.now()
 	var closeConns []*websocket.Conn
 	s.mu.Lock()
+	s.waiting=removeExpiredWaiting(s.waiting,now)
+	for hash,ticket:=range s.matchTickets { if now.After(ticket.expiresAt) { delete(s.matchTickets,hash) } }
 	for code,rm:=range s.rooms {
 		rm.mu.Lock()
 		if now.After(rm.expiresAt) {
