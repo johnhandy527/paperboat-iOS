@@ -1,0 +1,197 @@
+#import <Foundation/Foundation.h>
+
+#include "RoomClient.hpp"
+
+#include <array>
+#include <mutex>
+#include <vector>
+#include <algorithm>
+#include <cctype>
+
+namespace PaperBoat::Online {
+namespace {
+std::mutex gMutex;
+RoomSnapshot gSnapshot;
+std::string gToken;
+std::string gSessionHex;
+std::string gSenderHex;
+NSURLSession* gSession = nil;
+NSURLSessionWebSocketTask* gSocket = nil;
+std::uint64_t gSequence = 1;
+
+NSString* ToNSString(const std::string& value) {
+    return [NSString stringWithUTF8String:value.c_str()] ?: @"";
+}
+std::string ToString(NSString* value) {
+    if (value == nil) return {};
+    const char* bytes = value.UTF8String;
+    return bytes == nullptr ? std::string{} : std::string(bytes);
+}
+bool IsHexID(const std::string& value) {
+    return value.size() == 32 && std::all_of(value.begin(),value.end(),[](unsigned char c){return std::isxdigit(c)!=0;});
+}
+std::array<std::uint8_t,16> DecodeHexID(const std::string& value) {
+    std::array<std::uint8_t,16> result{};
+    for (std::size_t i=0;i<16;i++) result[i]=static_cast<std::uint8_t>(std::stoul(value.substr(i*2,2),nullptr,16));
+    return result;
+}
+void SetError(const std::string& message) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gSnapshot.status=RoomStatus::Error;
+    gSnapshot.message=message;
+}
+void SetStatus(RoomStatus status,const std::string& message) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gSnapshot.status=status;
+    gSnapshot.message=message;
+}
+std::vector<std::uint8_t> MakeHelloFrame() {
+    std::string role;
+    std::array<std::uint8_t,16> session{},sender{};
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        role=gSnapshot.role;
+        session=DecodeHexID(gSessionHex);
+        sender=DecodeHexID(gSenderHex);
+    }
+    NSString* payloadText=[NSString stringWithFormat:@"{\"protocol_version\":1,\"role\":\"%@\"}",ToNSString(role)];
+    NSData* payload=[payloadText dataUsingEncoding:NSUTF8StringEncoding];
+    const std::size_t length=payload.length;
+    std::vector<std::uint8_t> frame(52+length,0);
+    frame[0]='P';frame[1]='B';frame[2]='M';frame[3]='C';
+    frame[4]=0;frame[5]=1;frame[6]=1;frame[7]=0;
+    std::copy(session.begin(),session.end(),frame.begin()+8);
+    std::copy(sender.begin(),sender.end(),frame.begin()+24);
+    const std::uint64_t seq=gSequence++;
+    for(int i=0;i<8;i++) frame[40+i]=static_cast<std::uint8_t>(seq>>(56-i*8));
+    frame[48]=static_cast<std::uint8_t>(length>>24);
+    frame[49]=static_cast<std::uint8_t>(length>>16);
+    frame[50]=static_cast<std::uint8_t>(length>>8);
+    frame[51]=static_cast<std::uint8_t>(length);
+    if(length>0) std::copy(static_cast<const std::uint8_t*>(payload.bytes),static_cast<const std::uint8_t*>(payload.bytes)+length,frame.begin()+52);
+    return frame;
+}
+void ReceiveNext(NSURLSessionWebSocketTask* task) {
+    [task receiveMessageWithCompletionHandler:^(NSURLSessionWebSocketMessage* message,NSError* error) {
+        if(error!=nil) {
+            std::lock_guard<std::mutex> lock(gMutex);
+            if(gSocket==task) { gSnapshot.status=RoomStatus::Disconnected;gSnapshot.message="Relay disconnected";gSocket=nil; }
+            return;
+        }
+        NSData* data=message.data;
+        if(data.length>=52) {
+            const auto* bytes=static_cast<const std::uint8_t*>(data.bytes);
+            if(bytes[0]=='P'&&bytes[1]=='B'&&bytes[2]=='M'&&bytes[3]=='C'&&bytes[6]==2&&bytes[7]==0) {
+                const std::uint32_t payloadLength=(std::uint32_t(bytes[48])<<24)|(std::uint32_t(bytes[49])<<16)|(std::uint32_t(bytes[50])<<8)|bytes[51];
+                if(payloadLength==data.length-52) {
+                    NSData* payload=[NSData dataWithBytes:bytes+52 length:payloadLength];
+                    NSDictionary* state=[NSJSONSerialization JSONObjectWithData:payload options:0 error:nil];
+                    NSNumber* members=state[@"members"];
+                    if([members isKindOfClass:[NSNumber class]]) {
+                        std::lock_guard<std::mutex> lock(gMutex);
+                        gSnapshot.members=members.unsignedIntValue;
+                    }
+                }
+            }
+        }
+        ReceiveNext(task);
+    }];
+}
+void ConnectRelay(const std::string& relayURL,const std::string& token) {
+    NSString* urlText=ToNSString(relayURL);
+    if([urlText hasPrefix:@"https://"]) urlText=[@"wss://" stringByAppendingString:[urlText substringFromIndex:8]];
+    else if([urlText hasPrefix:@"http://"]) urlText=[@"ws://" stringByAppendingString:[urlText substringFromIndex:7]];
+    NSURL* url=[NSURL URLWithString:urlText];
+    if(url==nil){SetError("Invalid relay URL");return;}
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];
+    [request setValue:[@"Bearer " stringByAppendingString:ToNSString(token)] forHTTPHeaderField:@"Authorization"];
+    NSURLSessionWebSocketTask* task=[gSession webSocketTaskWithRequest:request];
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        gSocket=task;
+        gSnapshot.status=RoomStatus::Connecting;
+        gSnapshot.message="Connecting to relay";
+    }
+    [task resume];
+    std::vector<std::uint8_t> hello=MakeHelloFrame();
+    NSData* helloData=[NSData dataWithBytes:hello.data() length:hello.size()];
+    [task sendMessage:[NSURLSessionWebSocketMessage messageWithData:helloData] completionHandler:^(NSError* error) {
+        if(error!=nil){SetError("Could not send protocol hello");return;}
+        SetStatus(RoomStatus::Connected,"Connected to room relay");
+        ReceiveNext(task);
+    }];
+}
+void PerformRoomRequest(bool join,const std::string& code) {
+    std::string base,existingToken;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        base=gSnapshot.serviceUrl;
+        existingToken=gToken;
+        gSnapshot.status=RoomStatus::Requesting;
+        gSnapshot.message=join?"Joining room":"Creating room";
+    }
+    if(base.empty()){SetError("Set the room service URL first");return;}
+    while(!base.empty()&&base.back()=='/') base.pop_back();
+    NSString* endpoint=join?[NSString stringWithFormat:@"%@/v1/rooms/%@/join",ToNSString(base),ToNSString(code)]:[NSString stringWithFormat:@"%@/v1/rooms",ToNSString(base)];
+    NSURL* url=[NSURL URLWithString:endpoint];
+    if(url==nil){SetError("Invalid room service URL");return;}
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod=@"POST";
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    if(!join) request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":@"PaperBoat-iOS"} options:0 error:nil];
+    NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
+        if(error!=nil){SetError("Room service request failed");return;}
+        NSInteger status=[(NSHTTPURLResponse*)response statusCode];
+        NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if(status<200||status>=300||![body isKindOfClass:[NSDictionary class]]) {
+            NSString* codeText=[body isKindOfClass:[NSDictionary class]]?body[@"error"]:nil;
+            SetError(codeText==nil?"Room request rejected":ToString(codeText));
+            return;
+        }
+        std::string roomCode=ToString(body[@"room_code"]);
+        std::string session=ToString(body[@"session_id"]);
+        std::string sender=ToString(body[@"sender_id"]);
+        std::string token=ToString(body[@"token"]);
+        std::string role=ToString(body[@"role"]);
+        std::string relay=ToString(body[@"relay_url"]);
+        if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()) {SetError("Invalid room service response");return;}
+        {
+            std::lock_guard<std::mutex> lock(gMutex);
+            gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;
+            gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.members=1;
+        }
+        ConnectRelay(relay,token);
+    }];
+    [task resume];
+}
+} // namespace
+
+void SetRoomServiceURL(const std::string& url) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    if(gSnapshot.status==RoomStatus::Connected||gSnapshot.status==RoomStatus::Connecting)return;
+    gSnapshot.serviceUrl=url;
+}
+void CreateRoom(){PerformRoomRequest(false,{});}
+void JoinRoom(const std::string& code){if(code.empty()){SetError("Enter a room code");return;}PerformRoomRequest(true,code);}
+void LeaveRoom(){
+    std::string base,code,token;
+    NSURLSessionWebSocketTask* socket=nil;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        base=gSnapshot.serviceUrl;code=gSnapshot.roomCode;token=gToken;socket=gSocket;
+        gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();
+        gSnapshot.status=RoomStatus::Idle;gSnapshot.roomCode.clear();gSnapshot.role.clear();gSnapshot.members=0;gSnapshot.message="Left room";
+    }
+    [socket cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
+    if(!base.empty()&&!code.empty()&&!token.empty()) {
+        while(!base.empty()&&base.back()=='/')base.pop_back();
+        NSURL* url=[NSURL URLWithString:[NSString stringWithFormat:@"%@/v1/rooms/%@/leave",ToNSString(base),ToNSString(code)]];
+        if(url!=nil){NSMutableURLRequest* req=[NSMutableURLRequest requestWithURL:url];req.HTTPMethod=@"POST";[req setValue:[@"Bearer " stringByAppendingString:ToNSString(token)] forHTTPHeaderField:@"Authorization"];[[gSession dataTaskWithRequest:req] resume];}
+    }
+}
+RoomSnapshot GetRoomSnapshot(){
+    std::lock_guard<std::mutex> lock(gMutex);
+    if(gSession==nil) gSession=[NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
+    return gSnapshot;
+}
+} // namespace PaperBoat::Online
