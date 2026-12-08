@@ -10,6 +10,7 @@
 #include "dx/profiling.h"
 #include "port/interpolation/FrameInterpolation.h"
 #include "port/world/RemotePlayerActors.h"
+#include "port/online/HostTickRuntime.h"
 
 s32 gOverrideFlags;
 s32 gTimeFreezeMode;
@@ -94,6 +95,11 @@ void step_game_loop(void) {
     // This counter advances only when the simulation passes the step-delay gate.
     ++gPaperBoatSimulationTick;
 
+    // Advance the host-owned coordinator on the same boundary as the engine.
+    PaperBoat_AdvanceHostTick(gPaperBoatSimulationTick,
+        (uint16_t)gGameStatusPtr->curButtons[0], (int8_t)gGameStatusPtr->stickX[0],
+        (int8_t)gGameStatusPtr->stickY[0]);
+
     // Send the sampled local controller state once per simulation update.
     PaperBoat_SendLocalPlayerInput(gPaperBoatSimulationTick,
         (uint16_t)gGameStatusPtr->curButtons[0], (int8_t)gGameStatusPtr->stickX[0],
@@ -119,6 +125,9 @@ void step_game_loop(void) {
     sfx_update_env_sound_params();
     update_windows();
     update_curtains();
+
+    // Periodic host snapshots are captured after this simulation step has run.
+    PaperBoat_PublishHostCheckpoint(gPaperBoatSimulationTick);
 
     if (gOverrideFlags & GLOBAL_OVERRIDES_SOFT_RESET) {
         switch (SoftResetState) {
