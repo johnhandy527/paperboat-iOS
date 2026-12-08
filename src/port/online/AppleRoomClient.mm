@@ -23,6 +23,8 @@ std::string gToken;
 std::string gMatchToken;
 std::string gSessionHex;
 std::string gSenderHex;
+std::string gRelayURL;
+unsigned int gReconnectAttempts = 0;
 NSURLSession* gSession = nil;
 NSURLSessionWebSocketTask* gSocket = nil;
 std::uint64_t gSequence = 1;
@@ -67,11 +69,13 @@ void SetError(const std::string& message) {
 std::vector<std::uint8_t> MakeHelloFrame() {
     std::string role;
     std::array<std::uint8_t,16> session{},sender{};
+    std::uint64_t sequence=0;
     {
         std::lock_guard<std::mutex> lock(gMutex);
         role=gSnapshot.role;
         session=DecodeHexID(gSessionHex);
         sender=DecodeHexID(gSenderHex);
+        sequence=gSequence++;
     }
     NSString* payloadText=[NSString stringWithFormat:@"{\"protocol_version\":1,\"role\":\"%@\",\"platform\":\"ios\",\"compatibility_id\":\"%@\"}",ToNSString(role),CompatibilityID()];
     NSData* payload=[payloadText dataUsingEncoding:NSUTF8StringEncoding];
@@ -81,7 +85,7 @@ std::vector<std::uint8_t> MakeHelloFrame() {
     frame[4]=0;frame[5]=1;frame[6]=1;frame[7]=0;
     std::copy(session.begin(),session.end(),frame.begin()+8);
     std::copy(sender.begin(),sender.end(),frame.begin()+24);
-    const std::uint64_t seq=gSequence++;
+    const std::uint64_t seq=sequence;
     for(int i=0;i<8;i++) frame[40+i]=static_cast<std::uint8_t>(seq>>(56-i*8));
     frame[48]=static_cast<std::uint8_t>(length>>24);
     frame[49]=static_cast<std::uint8_t>(length>>16);
@@ -90,11 +94,36 @@ std::vector<std::uint8_t> MakeHelloFrame() {
     if(length>0) std::copy(static_cast<const std::uint8_t*>(payload.bytes),static_cast<const std::uint8_t*>(payload.bytes)+length,frame.begin()+52);
     return frame;
 }
+void ConnectRelay(const std::string& relayURL,const std::string& token);
+void ScheduleReconnect() {
+    std::string relay, token;
+    unsigned int attempt = 0;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        if (gToken.empty() || gRelayURL.empty() || gReconnectAttempts >= 5 || gSnapshot.status == RoomStatus::Idle) return;
+        attempt = ++gReconnectAttempts;
+        relay = gRelayURL;
+        token = gToken;
+        gSnapshot.status = RoomStatus::Disconnected;
+        gSnapshot.message = "Relay disconnected; attempting to reconnect";
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(attempt * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        {
+            std::lock_guard<std::mutex> lock(gMutex);
+            if (gToken != token || gSocket != nil) return;
+        }
+        ConnectRelay(relay, token);
+    });
+}
 void ReceiveNext(NSURLSessionWebSocketTask* task) {
     [task receiveMessageWithCompletionHandler:^(NSURLSessionWebSocketMessage* message,NSError* error) {
         if(error!=nil) {
-            std::lock_guard<std::mutex> lock(gMutex);
-            if(gSocket==task) { gSnapshot.status=RoomStatus::Disconnected;gSnapshot.message="Relay disconnected";gSocket=nil; }
+            bool reconnect = false;
+            {
+                std::lock_guard<std::mutex> lock(gMutex);
+                if(gSocket==task) { gSnapshot.status=RoomStatus::Disconnected;gSnapshot.message="Relay disconnected";gSocket=nil;reconnect=true; }
+            }
+            if (reconnect) ScheduleReconnect();
             return;
         }
         NSData* data=message.data;
@@ -130,6 +159,7 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
                             gSnapshot.members=members.unsignedIntValue;
                             gSnapshot.status=RoomStatus::Connected;
                             gSnapshot.message="Connected to room relay";
+                            gReconnectAttempts=0;
                         }
                     }
                 }
@@ -197,7 +227,7 @@ void AcceptRoomResponse(NSDictionary* body) {
        ||(playerIndexValue.unsignedIntValue>0&&role!="guest")) {
         SetError("Invalid room service response");return;
     }
-    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.playerIndex=playerIndexValue.unsignedIntValue;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
+    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gRelayURL=relay;gReconnectAttempts=0;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.playerIndex=playerIndexValue.unsignedIntValue;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
     ConnectRelay(relay,token);
 }
 void PollMatchmaking() {
@@ -302,7 +332,7 @@ void LeaveRoom(){
     {
         std::lock_guard<std::mutex> lock(gMutex);
         base=gSnapshot.serviceUrl;code=gSnapshot.roomCode;token=gToken;socket=gSocket;gMatchToken.clear();
-        gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();
+        gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();gRelayURL.clear();gReconnectAttempts=0;
         gSnapshot.status=RoomStatus::Idle;gSnapshot.roomCode.clear();gSnapshot.role.clear();gSnapshot.members=0;gSnapshot.message="Left room";
     }
     [socket cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];\n    World::ResetRemotePlayerActors();
