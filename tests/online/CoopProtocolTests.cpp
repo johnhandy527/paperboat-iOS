@@ -120,7 +120,7 @@ int main() {
 
 
     GameCheckpoint checkpoint;
-    checkpoint.simulationTick = 0x0102030405060708ULL;
+    checkpoint.simulationTick = 0x01020304U;
     checkpoint.sceneId = 0x10203040;
     checkpoint.stateHash[0] = 0xA5;
     checkpoint.stateBytes = {0x10, 0x20, 0x30};
