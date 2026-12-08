@@ -20,6 +20,7 @@ struct RoomSnapshot {
     std::string serviceUrl;
     std::string roomCode;
     std::string role;
+    std::uint32_t playerIndex = 0;
     std::string message;
     std::uint32_t members = 0;
 };
