@@ -32,12 +32,22 @@ jobs:
           git submodule status --recursive
 
       - name: Configure Xcode project
+        run: cmake --preset ios-device
+
+      - name: Package generated Xcode project
         run: |
-          cmake -S . -B build-ios -G Xcode \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/ios.paperboat.toolchain.cmake \
-            -DPLATFORM=OS64 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DIOS_SIGNING=OFF
+          set -euo pipefail
+          test -d build/ios-device/Paperboat.xcodeproj
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/ios-device/Paperboat.xcodeproj Paperboat-Xcode-project.zip
+
+      - name: Upload generated Xcode project
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperboat-Xcode-project
+          path: Paperboat-Xcode-project.zip
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build unsigned iOS app (arm64 device)
         run: |
