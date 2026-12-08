@@ -14,7 +14,7 @@ namespace PaperBoat::World {
 struct RemotePlayerActor {
     bool active = false;
     CharacterId character = CharacterId::Mario;
-    PlayerInput input{};
+    Online::PlayerInputMessage input{};
     std::uint32_t inputTick = 0;
     std::uint32_t selectionTick = 0;
 };
@@ -23,7 +23,7 @@ void ResetRemotePlayerActors();
 bool ApplyRemoteCharacterSelection(const Online::CharacterSelectionMessage& selection);
 bool ApplyRemotePlayerInput(const Online::PlayerInputMessage& input);
 bool GetRemotePlayerActor(std::uint8_t playerIndex, RemotePlayerActor& output);
-bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, PlayerInput& output);
+bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, Online::PlayerInputMessage& output);
 
 } // namespace PaperBoat::World
 
