@@ -52,7 +52,7 @@ void OnlineRoomWindow::DrawElement() {
         }
     } else if (!snapshot.roomCode.empty()) {
         if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
-            ImGui::Text("Connected as %s", snapshot.role.c_str());
+            ImGui::Text("Connected as Player %u (%s)", snapshot.playerIndex + 1, snapshot.role.c_str());
         } else {
             ImGui::TextWrapped("Room allocated; connecting to relay...");
         }
