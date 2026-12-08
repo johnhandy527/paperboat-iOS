@@ -180,7 +180,7 @@ void PerformRoomRequest(bool join,const std::string& code) {
     request.HTTPMethod=@"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     if(!join) {
-        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"platform":@"ios", @"compatibility_id":CompatibilityID(), @"client_build":ClientBuildID()} options:0 error:nil];
+        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];
     }
     NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
         if(error!=nil){SetError("Room service request failed");return;}
@@ -206,7 +206,7 @@ void FindMatch() {
     std::string base;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;gSnapshot.status=RoomStatus::Requesting;gSnapshot.message="Finding a compatible player";}
     if(base.empty()){SetError("Set the room service URL first");return;}while(!base.empty()&&base.back()=='/')base.pop_back();
     NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/queue")];if(url==nil){SetError("Invalid matchmaking URL");return;}
-    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"platform":@"ios", @"compatibility_id":CompatibilityID(), @"client_build":ClientBuildID()} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
         if(error!=nil){SetError("Could not enter matchmaking queue");return;}
         NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];NSInteger code=[(NSHTTPURLResponse*)response statusCode];
