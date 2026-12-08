@@ -251,7 +251,7 @@ namespace {
             writer.U32(active ? actor.selectionTick : 0);
             const bool hasInput = active && actor.hasInput;
             writer.U8(hasInput ? 1 : 0);
-            const Online::PlayerInputMessage* input = nullptr;
+            const PlayerInputMessage* input = nullptr;
             if (hasInput) {
                 const auto& candidate = actor.inputHistory[actor.inputTick % World::RemotePlayerActor::InputHistorySize];
                 if (candidate.tick == actor.inputTick)
@@ -269,6 +269,8 @@ namespace {
 
 bool CaptureEngineStateCheckpoint(std::uint32_t simulationTick, GameCheckpoint& checkpoint) {
     checkpoint = {};
+    if (gGameStatusPtr == nullptr)
+        return false;
     checkpoint.simulationTick = simulationTick;
     checkpoint.sceneId = (static_cast<std::uint32_t>(static_cast<std::uint16_t>(gGameStatusPtr->areaID)) << 16)
         | static_cast<std::uint16_t>(gGameStatusPtr->mapID);
