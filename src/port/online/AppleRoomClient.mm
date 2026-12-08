@@ -6,6 +6,8 @@ extern const char gGitCommitHash[];
 }
 
 #include "RoomClient.hpp"
+#include "CoopProtocol.hpp"
+#include "port/world/RemotePlayerActors.hpp"
 
 #include <array>
 #include <mutex>
@@ -90,25 +92,59 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
             return;
         }
         NSData* data=message.data;
-        if(data.length>=52) {
+        if(data.length>=WireHeaderBytes) {
+            Envelope envelope;
             const auto* bytes=static_cast<const std::uint8_t*>(data.bytes);
-            if(bytes[0]=='P'&&bytes[1]=='B'&&bytes[2]=='M'&&bytes[3]=='C'&&bytes[6]==2&&bytes[7]==0) {
-                const std::uint32_t payloadLength=(std::uint32_t(bytes[48])<<24)|(std::uint32_t(bytes[49])<<16)|(std::uint32_t(bytes[50])<<8)|bytes[51];
-                if(payloadLength==data.length-52) {
-                    NSData* payload=[NSData dataWithBytes:bytes+52 length:payloadLength];
-                    NSDictionary* state=[NSJSONSerialization JSONObjectWithData:payload options:0 error:nil];
-                    NSNumber* members=state[@"members"];
-                    if([members isKindOfClass:[NSNumber class]]) {
-                        std::lock_guard<std::mutex> lock(gMutex);
-                        gSnapshot.members=members.unsignedIntValue;
-                        gSnapshot.status=RoomStatus::Connected;
-                        gSnapshot.message="Connected to room relay";
+            if(DecodeEnvelope(std::span<const std::uint8_t>(bytes,data.length),envelope)) {
+                std::array<std::uint8_t,16> expectedSession{},localSender{};
+                std::uint32_t localPlayer=0;
+                {
+                    std::lock_guard<std::mutex> lock(gMutex);
+                    expectedSession=DecodeHexID(gSessionHex);
+                    localSender=DecodeHexID(gSenderHex);
+                    localPlayer=gSnapshot.playerIndex;
+                }
+                if(envelope.sessionId==expectedSession && envelope.senderId!=localSender) {
+                    if(envelope.type==MessageType::CharacterSelection) {
+                        CharacterSelectionMessage selection;
+                        if(DecodeCharacterSelection(envelope.payload,selection) && selection.playerIndex!=localPlayer) {
+                            World::ApplyRemoteCharacterSelection(selection);
+                        }
+                    } else if(envelope.type==MessageType::PlayerInput) {
+                        PlayerInputMessage input;
+                        if(DecodePlayerInput(envelope.payload,input) && input.playerIndex!=localPlayer) {
+                            World::ApplyRemotePlayerInput(input);
+                        }
+                    } else if(envelope.type==MessageType::RoomState) {
+                        NSDictionary* state=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                        (void)state;
                     }
                 }
             }
         }
         ReceiveNext(task);
     }];
+}
+bool SendGameplayMessage(MessageType type,const std::vector<std::uint8_t>& payload) {
+    NSURLSessionWebSocketTask* task=nil;
+    Envelope envelope;
+    {
+        std::lock_guard<std::mutex> lock(gMutex);
+        if(gSocket==nil || gSnapshot.status!=RoomStatus::Connected) return false;
+        task=gSocket;
+        envelope.type=type;
+        envelope.sessionId=DecodeHexID(gSessionHex);
+        envelope.senderId=DecodeHexID(gSenderHex);
+        envelope.sequence=gSequence++;
+        envelope.payload=payload;
+    }
+    std::vector<std::uint8_t> frame;
+    if(!EncodeEnvelope(envelope,frame)) return false;
+    NSData* bytes=[NSData dataWithBytes:frame.data() length:frame.size()];
+    [task sendMessage:[NSURLSessionWebSocketMessage messageWithData:bytes] completionHandler:^(NSError* error) {
+        if(error!=nil) SetError("Could not send gameplay input to relay");
+    }];
+    return true;
 }
 void ConnectRelay(const std::string& relayURL,const std::string& token) {
     NSString* urlText=ToNSString(relayURL);
@@ -235,7 +271,7 @@ void CancelMatch() {
     }] resume];
 }
 
-void CreateRoom(){PerformRoomRequest(false,{});}
+bool SendCharacterSelection(std::uint8_t characterId,std::uint32_t effectiveTick) {\n    RoomSnapshot snapshot=GetRoomSnapshot();\n    CharacterSelectionMessage selection{static_cast<std::uint8_t>(snapshot.playerIndex),characterId,effectiveTick};\n    std::vector<std::uint8_t> payload;\n    return EncodeCharacterSelection(selection,payload) && SendGameplayMessage(MessageType::CharacterSelection,payload);\n}\nbool SendPlayerInput(std::uint16_t buttons,std::int8_t stickX,std::int8_t stickY,std::uint32_t tick) {\n    RoomSnapshot snapshot=GetRoomSnapshot();\n    PlayerInputMessage input{static_cast<std::uint8_t>(snapshot.playerIndex),buttons,stickX,stickY,tick};\n    std::vector<std::uint8_t> payload;\n    return EncodePlayerInput(input,payload) && SendGameplayMessage(MessageType::PlayerInput,payload);\n}\n\nvoid CreateRoom(){PerformRoomRequest(false,{});}
 void JoinRoom(const std::string& code) {
     std::string normalized = code;
     normalized.erase(std::remove(normalized.begin(), normalized.end(), '-'), normalized.end());
@@ -257,7 +293,7 @@ void LeaveRoom(){
         gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();
         gSnapshot.status=RoomStatus::Idle;gSnapshot.roomCode.clear();gSnapshot.role.clear();gSnapshot.members=0;gSnapshot.message="Left room";
     }
-    [socket cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
+    [socket cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];\n    World::ResetRemotePlayerActors();
     if(!base.empty()&&!code.empty()&&!token.empty()) {
         while(!base.empty()&&base.back()=='/')base.pop_back();
         NSURL* url=[NSURL URLWithString:[NSString stringWithFormat:@"%@/v1/rooms/%@/leave",ToNSString(base),ToNSString(code)]];
