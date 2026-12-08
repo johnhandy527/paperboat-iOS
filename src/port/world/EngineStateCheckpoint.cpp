@@ -2,6 +2,7 @@
 
 #include "common.h"
 #include "game_modes.h"
+#include "port/world/RemotePlayerActors.h"
 
 #include <array>
 #include <bit>
@@ -184,16 +185,10 @@ bool CaptureEngineStateCheckpoint(std::uint32_t simulationTick, GameCheckpoint& 
 
 bool ValidateEngineStateCheckpoint(const GameCheckpoint& checkpoint) {
     if (checkpoint.schemaVersion != CheckpointSchemaVersion
-        || checkpoint.simulationTick != PaperBoat_GetSimulationTick()) {
+        || checkpoint.stateBytes.empty() || checkpoint.stateBytes.size() > MaxCheckpointStateBytes) {
         return false;
     }
-
-    GameCheckpoint local;
-    if (!CaptureEngineStateCheckpoint(checkpoint.simulationTick, local)
-        || local.sceneId != checkpoint.sceneId || local.stateBytes != checkpoint.stateBytes) {
-        return false;
-    }
-    return local.stateHash == checkpoint.stateHash;
+    return Digest(checkpoint.stateBytes) == checkpoint.stateHash;
 }
 
 } // namespace PaperBoat::Online
