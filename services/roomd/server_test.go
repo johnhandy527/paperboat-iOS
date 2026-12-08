@@ -69,6 +69,15 @@ func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
 	if validClientFrame(rm,p,spoofedSelection){t.Fatal("guest character selection spoofing the host slot accepted")}
 }
 
+func TestHostMayBroadcastAuthoritativeInputForGuestSlot(t *testing.T) {
+	rm := &room{sessionID: [16]byte{1}, peers: map[string]*peer{}}
+	host := &peer{id: [16]byte{2}, role: RoleHost, playerIndex: 0}
+	frame := encodeServiceFrame(rm.sessionID, host.id, 1, 10, []byte{1, 0, 0, 0, 0, 0, 0, 0, 5})
+	if !validClientFrame(rm, host, frame) {
+		t.Fatal("host authoritative input for guest slot rejected")
+	}
+}
+
 func TestLeaveRevokesCredentialAndHostClosesRoom(t *testing.T) {
     s := NewRoomServer()
     h := s.Handler()
