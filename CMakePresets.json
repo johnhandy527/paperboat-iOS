@@ -2,7 +2,7 @@
     "version": 6,
     "cmakeMinimumRequired": {
         "major": 3,
-        "minor": 16,
+        "minor": 25,
         "patch": 0
     },
     "configurePresets": [
@@ -85,6 +85,20 @@
             "name": "clang-release",
             "hidden": true,
             "inherits": "windows-release"
+        },
+        {
+            "name": "ios-device",
+            "displayName": "iOS Device (Xcode, arm64, unsigned)",
+            "description": "Generate an Xcode project for an unsigned iOS device build (iOS 16.3+)",
+            "generator": "Xcode",
+            "binaryDir": "${sourceDir}/build/ios-device",
+            "toolchainFile": "${sourceDir}/cmake/ios.paperboat.toolchain.cmake",
+            "cacheVariables": {
+                "PLATFORM": "OS64",
+                "DEPLOYMENT_TARGET": "16.3",
+                "CMAKE_BUILD_TYPE": "Release",
+                "IOS_SIGNING": "OFF"
+            }
         }
     ],
     "buildPresets": [

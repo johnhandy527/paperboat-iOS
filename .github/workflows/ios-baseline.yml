@@ -1,0 +1,84 @@
+name: iOS baseline (Cloud Mac)
+
+on:
+  # The regular Build workflow already compiles and packages iOS on every push.
+  # Keep this deeper diagnostic workflow manual to avoid duplicate macOS minutes.
+  workflow_dispatch:
+
+concurrency:
+  group: ios-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: iOS device arm64 (unsigned)
+    # Same-repo branches run on push and pull_request; avoid duplicate macOS builds.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out source and submodules
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Record Apple toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+          cmake --version
+          git submodule status --recursive
+
+      - name: Configure Xcode project
+        run: cmake --preset ios-device
+
+      - name: Package generated Xcode project
+        run: |
+          set -euo pipefail
+          test -d build/ios-device/Paperboat.xcodeproj
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/ios-device/Paperboat.xcodeproj Paperboat-Xcode-project.zip
+
+      - name: Upload generated Xcode project
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperboat-Xcode-project
+          path: Paperboat-Xcode-project.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build unsigned iOS app (arm64 device)
+        run: |
+          cmake --build build/ios-device --config Release --target Paperboat --parallel \
+            -- CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+
+      - name: Validate app bundle and create IPA
+        run: |
+          set -euo pipefail
+          APP="build/ios-device/Release-iphoneos/Paperboat.app"
+          test -d "$APP"
+          for item in Paperboat paperboat.o2r config.yml assets Info.plist; do
+            test -e "$APP/$item" || { echo "::error::Missing bundle item: $item"; exit 1; }
+          done
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          file "$APP/Paperboat"
+          unzip -Z1 "$APP/paperboat.o2r" | grep -q '^shaders/' || {
+            echo "::error::paperboat.o2r contains no shaders directory"
+            exit 1
+          }
+          mkdir -p Payload Paperboat-ios
+          cp -R "$APP" Payload/
+          /usr/bin/zip -qry Paperboat-ios/Paperboat-unsigned.ipa Payload
+          unzip -t Paperboat-ios/Paperboat-unsigned.ipa
+          shasum -a 256 Paperboat-ios/Paperboat-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: Paperboat-ios-unsigned
+          path: Paperboat-ios/Paperboat-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
