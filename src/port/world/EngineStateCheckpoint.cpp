@@ -98,6 +98,36 @@ void WritePlayerData(StateWriter& writer) {
     writer.U8(static_cast<std::uint8_t>(gPlayerData.maxStarPower));
     writer.U16(static_cast<std::uint16_t>(gPlayerData.starPower));
     writer.U8(static_cast<std::uint8_t>(gPlayerData.starBeamLevel));
+    writer.U16(gPlayerData.actionCommandAttempts);
+    writer.U16(gPlayerData.actionCommandSuccesses);
+    writer.U16(gPlayerData.hitsTaken);
+    writer.U16(gPlayerData.hitsBlocked);
+    writer.U16(gPlayerData.playerFirstStrikes);
+    writer.U16(gPlayerData.enemyFirstStrikes);
+    writer.U16(gPlayerData.powerBounces);
+    writer.U16(gPlayerData.battlesCount);
+    writer.U16(gPlayerData.battlesWon);
+    writer.U16(gPlayerData.fleeAttempts);
+    writer.U16(gPlayerData.battlesFled);
+    writer.U16(gPlayerData.trainingsDone);
+    writer.U32(static_cast<std::uint32_t>(gPlayerData.walkingStepsTaken));
+    writer.U32(static_cast<std::uint32_t>(gPlayerData.runningStepsTaken));
+    writer.U32(gPlayerData.totalCoinsEarned);
+    writer.U16(static_cast<std::uint16_t>(gPlayerData.idleFrameCounter));
+    writer.U32(gPlayerData.frameCounter);
+    writer.U16(gPlayerData.quizzesAnswered);
+    writer.U16(gPlayerData.quizzesCorrect);
+    for (auto value : gPlayerData.partnerUnlockedTime) writer.U32(static_cast<std::uint32_t>(value));
+    for (auto value : gPlayerData.partnerUsedTime) writer.U32(static_cast<std::uint32_t>(value));
+    writer.U32(static_cast<std::uint32_t>(gPlayerData.tradeEventStartTime));
+    writer.U32(static_cast<std::uint32_t>(gPlayerData.droTreeHintTime));
+    writer.U16(gPlayerData.starPiecesCollected);
+    writer.U16(gPlayerData.jumpGamePlays);
+    writer.U32(gPlayerData.jumpGameTotal);
+    writer.U16(gPlayerData.jumpGameRecord);
+    writer.U16(gPlayerData.smashGamePlays);
+    writer.U32(gPlayerData.smashGameTotal);
+    writer.U16(gPlayerData.smashGameRecord);
 }
 
 std::vector<std::uint8_t> SerializeLiveEngineState() {
@@ -165,6 +195,35 @@ std::vector<std::uint8_t> SerializeLiveEngineState() {
     writer.U32(static_cast<std::uint32_t>(gPlayerStatus.stickAxis[1]));
     writer.U32(static_cast<std::uint32_t>(gPlayerStatus.inputBufPos));
     writer.U8(static_cast<std::uint8_t>(gPlayerStatus.poundImpactDelay));
+    writer.U8(static_cast<std::uint8_t>(gPlayerStatus.peachDisguise));
+    writer.U8(static_cast<std::uint8_t>(gPlayerStatus.availableDisguiseType));
+    writer.U8(gPlayerStatus.curAlpha);
+    writer.U16(static_cast<std::uint16_t>(gPlayerStatus.moveFrames));
+    writer.U32(static_cast<std::uint32_t>(gPlayerStatus.unk_60));
+    writer.U8(static_cast<std::uint8_t>(gPlayerStatus.hazardType));
+    writer.U8(static_cast<std::uint8_t>(gPlayerStatus.peachItemHeld));
+    writer.U16(static_cast<std::uint16_t>(gPlayerStatus.interactingWithID));
+    writer.F32(gPlayerStatus.spinRate);
+    writer.U8(static_cast<std::uint8_t>(gPlayerStatus.camResetDelay));
+
+    // Spin input/physics affects the next movement update.
+    writer.U8(static_cast<std::uint8_t>(gPlayerSpinState.stopSoundTimer));
+    writer.U8(static_cast<std::uint8_t>(gPlayerSpinState.hasBufferedSpin));
+    writer.U8(static_cast<std::uint8_t>(gPlayerSpinState.hitWallTime));
+    writer.U8(static_cast<std::uint8_t>(gPlayerSpinState.spinCountdown));
+    writer.U32(static_cast<std::uint32_t>(gPlayerSpinState.prevActionState));
+    writer.U32(static_cast<std::uint32_t>(gPlayerSpinState.bufferedStickAxis.x));
+    writer.U32(static_cast<std::uint32_t>(gPlayerSpinState.bufferedStickAxis.y));
+    writer.F32(gPlayerSpinState.spinDirectionMagnitude);
+    writer.F32(gPlayerSpinState.spinDirection.x);
+    writer.F32(gPlayerSpinState.spinDirection.y);
+    writer.F32(gPlayerSpinState.inputMagnitude);
+    writer.F32(gPlayerSpinState.spinRate);
+    writer.F32(gPlayerSpinState.speedScale);
+    writer.F32(gPlayerSpinState.frictionScale);
+    writer.U16(static_cast<std::uint16_t>(gPlayerSpinState.initialSpinTime));
+    writer.U16(static_cast<std::uint16_t>(gPlayerSpinState.fullSpeedSpinTime));
+    writer.U32(static_cast<std::uint32_t>(gPlayerSpinState.spinSoundID));
 
     // Persistent player progression and inventory are part of gameplay state.
     WritePlayerData(writer);
