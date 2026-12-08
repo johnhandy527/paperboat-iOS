@@ -812,6 +812,7 @@ if(BUILD_TESTING)
         src/port/world/RemotePlayerActors.cpp
         src/port/characters/CharacterController.cpp
         src/port/online/CoopProtocol.cpp
+        src/port/online/RoomClient.cpp
     )
     target_include_directories(PaperboatRemotePlayerActorsTests PRIVATE
         ${CMAKE_SOURCE_DIR}/src/port
