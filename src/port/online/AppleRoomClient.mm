@@ -90,6 +90,8 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
                     if([members isKindOfClass:[NSNumber class]]) {
                         std::lock_guard<std::mutex> lock(gMutex);
                         gSnapshot.members=members.unsignedIntValue;
+                        gSnapshot.status=RoomStatus::Connected;
+                        gSnapshot.message="Connected to room relay";
                     }
                 }
             }
@@ -117,7 +119,6 @@ void ConnectRelay(const std::string& relayURL,const std::string& token) {
     NSData* helloData=[NSData dataWithBytes:hello.data() length:hello.size()];
     [task sendMessage:[NSURLSessionWebSocketMessage messageWithData:helloData] completionHandler:^(NSError* error) {
         if(error!=nil){SetError("Could not send protocol hello");return;}
-        SetStatus(RoomStatus::Connected,"Connected to room relay");
         ReceiveNext(task);
     }];
 }
@@ -145,7 +146,7 @@ void PerformRoomRequest(bool join,const std::string& code) {
         NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if(status<200||status>=300||![body isKindOfClass:[NSDictionary class]]) {
             NSString* codeText=[body isKindOfClass:[NSDictionary class]]?body[@"error"]:nil;
-            SetError(codeText==nil?"Room request rejected":ToString(codeText));
+            SetError(codeText==nil?std::string("Room request rejected"):ToString(codeText));
             return;
         }
         std::string roomCode=ToString(body[@"room_code"]);
