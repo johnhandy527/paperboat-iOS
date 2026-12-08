@@ -1,5 +1,10 @@
 #import <Foundation/Foundation.h>
 
+extern "C" {
+extern const char gBuildVersion[];
+extern const char gGitCommitHash[];
+}
+
 #include "RoomClient.hpp"
 
 #include <array>
@@ -146,7 +151,7 @@ void PollMatchmaking() {
         NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if([(NSHTTPURLResponse*)response statusCode]!=200||![body isKindOfClass:[NSDictionary class]]){SetError("Matchmaking ticket expired");return;}
         NSString* status=body[@"status"];
-        if([status isEqualToString:@"matched"]){NSDictionary* room=body[@"room"];if(![room isKindOfClass:[NSDictionary class]]){SetError("Invalid matchmaking response");return;}{std::lock_guard<std::mutex> lock(gMutex);gMatchToken.clear();}AcceptRoomResponse(room);return;}
+        if([status isEqualToString:@"matched"]){NSDictionary* room=body[@"room"];if(![room isKindOfClass:[NSDictionary class]]){SetError("Invalid matchmaking response");return;}{std::lock_guard<std::mutex> lock(gMutex);if(gMatchToken!=token||gSnapshot.status!=RoomStatus::Searching)return;gMatchToken.clear();}AcceptRoomResponse(room);return;}
         if(![status isEqualToString:@"searching"]){SetError("Unexpected matchmaking status");return;}
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{PollMatchmaking();});
     }] resume];
@@ -168,7 +173,8 @@ void PerformRoomRequest(bool join,const std::string& code) {
     NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod=@"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    if(!join) request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":@"PaperBoat-iOS"} options:0 error:nil];
+    if(!join) const std::string clientBuild=std::string("ios-")+gBuildVersion+"-"+gGitCommitHash+"-pbmc1";
+    request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ToNSString(clientBuild)} options:0 error:nil];
     NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
         if(error!=nil){SetError("Room service request failed");return;}
         NSInteger status=[(NSHTTPURLResponse*)response statusCode];
