@@ -907,7 +907,7 @@ s32 spr_update_player_sprite(s32 spriteInstanceID, s32 animID, f32 timeScale) {
     s32 instanceIdx = spriteInstanceID & 0xFF;
 
     if (gGameStatusPtr != nullptr && gGameStatusPtr->context == CONTEXT_WORLD
-        && PaperBoat_GetLocalCharacterId() == 9) {
+        && PaperBoat_GetLocalCharacterId() == PAPERBOAT_CHARACTER_LUIGI) {
         s32 luigiInstance = spr_get_luigi_player_sprite_instance(instanceIdx);
         if (luigiInstance >= 0) {
             return spr_update_sprite(luigiInstance, spr_get_luigi_player_animation(animID), timeScale);
