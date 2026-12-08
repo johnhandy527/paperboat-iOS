@@ -36,6 +36,7 @@ GameStatus* gGameStatusPtr = &gGameStatus;
 s16 SoftResetOverlayAlpha = 0;
 s16 SoftResetState = 0;
 s32 D_800741A4 = 0;
+static uint32_t gPaperBoatSimulationTick = 0;
 
 Mtx MasterIdentityMtx = RDP_MATRIX(
     1.000000, 0.000000, 0.000000, 0.000000,
@@ -90,8 +91,11 @@ void step_game_loop(void) {
         }
     }
 
+    // This counter advances only when the simulation passes the step-delay gate.
+    ++gPaperBoatSimulationTick;
+
     // Send the sampled local controller state once per simulation update.
-    PaperBoat_SendLocalPlayerInput((uint32_t)gGameStatusPtr->frameCounter,
+    PaperBoat_SendLocalPlayerInput(gPaperBoatSimulationTick,
         (uint16_t)gGameStatusPtr->curButtons[0], (int8_t)gGameStatusPtr->stickX[0],
         (int8_t)gGameStatusPtr->stickY[0]);
 
@@ -435,6 +439,6 @@ s32 get_time_freeze_mode(void) {
 }
 
 uint32_t PaperBoat_GetSimulationTick(void) {
-    return (uint32_t)gGameStatusPtr->frameCounter;
+    return gPaperBoatSimulationTick;
 }
 
