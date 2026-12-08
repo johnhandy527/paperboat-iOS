@@ -49,7 +49,8 @@ bool GetRemotePlayerActor(std::uint8_t playerIndex, RemotePlayerActor& output) {
 }
 
 bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, Online::PlayerInputMessage& output) {
-    if (playerIndex >= gRemoteActors.size()) return false;
+    if (playerIndex >= gRemoteActors.size())
+        return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     const auto& actor = gRemoteActors[playerIndex];
     if (!actor.active || !actor.hasInput)
@@ -96,9 +97,7 @@ int PaperBoat_ConsumeRemotePlayerInput(
     *y = input.stickY;
     return 1;
 }
-void PaperBoat_SendLocalPlayerInput(
-    std::uint32_t tick, std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY
-) {
+void PaperBoat_SendLocalPlayerInput(std::uint32_t tick, std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY) {
     const auto room = PaperBoat::Online::GetRoomSnapshot();
     if (room.status != PaperBoat::Online::RoomStatus::Connected)
         return;
