@@ -49,6 +49,11 @@ int main(){
     Registry retired;Registry::SlotSnapshot dead;dead.generation=UINT32_MAX;dead.retired=true;
     ok&=Check(retired.RestoreSlots({dead}),"retired slot restores");
     auto appended=retired.Register(Mesh());ok&=Check(appended&&appended->index==1,"exhausted generation slot is never recycled");
+    Registry cleared;auto beforeClear=cleared.Register(Mesh());cleared.Clear();
+    auto afterClear=cleared.Register(Mesh());
+    ok&=Check(beforeClear&&afterClear&&beforeClear->index==afterClear->index&&
+              beforeClear->generation!=afterClear->generation&&cleared.Find(*beforeClear)==nullptr,
+              "clear invalidates prior handles before slot reuse");
     Ray invalid=TestRay();invalid.direction={0,0,0};ok&=Check(!source.Raycast(invalid,movedHit),"zero direction ray rejected");
     return ok?0:1;
 }
