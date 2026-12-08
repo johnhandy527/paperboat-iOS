@@ -29,11 +29,10 @@ bool ApplyRemotePlayerInput(const Online::PlayerInputMessage& input) {
     if (input.playerIndex >= gRemoteActors.size()) return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     auto& actor = gRemoteActors[input.playerIndex];
-    if (!actor.active || input.tick < actor.inputTick) return false;
-    actor.input.buttons = input.buttons;
-    actor.input.stickX = input.stickX;
-    actor.input.stickY = input.stickY;
+    if (!actor.active || (actor.hasInput && input.tick <= actor.inputTick)) return false;
+    actor.inputHistory[input.tick % RemotePlayerActor::InputHistorySize] = input;
     actor.inputTick = input.tick;
+    actor.hasInput = true;
     return true;
 }
 
@@ -48,8 +47,10 @@ bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, Onli
     if (playerIndex >= gRemoteActors.size()) return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     const auto& actor = gRemoteActors[playerIndex];
-    if (!actor.active || actor.inputTick != tick) return false;
-    output = actor.input;
+    if (!actor.active || !actor.hasInput) return false;
+    const auto& frame = actor.inputHistory[tick % RemotePlayerActor::InputHistorySize];
+    if (frame.tick != tick) return false;
+    output = frame;
     return true;
 }
 } // namespace PaperBoat::World
