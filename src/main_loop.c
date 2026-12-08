@@ -9,6 +9,7 @@
 #include "audio/public.h"
 #include "dx/profiling.h"
 #include "port/interpolation/FrameInterpolation.h"
+#include "port/world/RemotePlayerActors.h"
 
 s32 gOverrideFlags;
 s32 gTimeFreezeMode;
@@ -35,6 +36,7 @@ GameStatus* gGameStatusPtr = &gGameStatus;
 s16 SoftResetOverlayAlpha = 0;
 s16 SoftResetState = 0;
 s32 D_800741A4 = 0;
+static uint32_t gPaperBoatSimulationTick = 0;
 
 Mtx MasterIdentityMtx = RDP_MATRIX(
     1.000000, 0.000000, 0.000000, 0.000000,
@@ -88,6 +90,14 @@ void step_game_loop(void) {
             return;
         }
     }
+
+    // This counter advances only when the simulation passes the step-delay gate.
+    ++gPaperBoatSimulationTick;
+
+    // Send the sampled local controller state once per simulation update.
+    PaperBoat_SendLocalPlayerInput(gPaperBoatSimulationTick,
+        (uint16_t)gGameStatusPtr->curButtons[0], (int8_t)gGameStatusPtr->stickX[0],
+        (int8_t)gGameStatusPtr->stickY[0]);
 
     mdl_reset_transform_flags();
     update_workers();
@@ -426,5 +436,9 @@ void set_time_freeze_mode(s32 mode) {
 
 s32 get_time_freeze_mode(void) {
     return gTimeFreezeMode;
+}
+
+uint32_t PaperBoat_GetSimulationTick(void) {
+    return gPaperBoatSimulationTick;
 }
 

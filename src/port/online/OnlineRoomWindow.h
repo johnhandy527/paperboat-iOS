@@ -14,4 +14,6 @@ class OnlineRoomWindow : public Ship::GuiWindow {
     char mServiceURL[256] = {};
     char mRoomCode[24] = {};
     bool mInitialized = false;
+    int mSelectedCharacter = 0;
+    bool mHasSentCharacter = false;
 };

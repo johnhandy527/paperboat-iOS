@@ -24,7 +24,33 @@ enum class MessageType : std::uint8_t {
     Resume = 6,
     Leave = 7,
     Error = 8,
+    CharacterSelection = 9,
+    PlayerInput = 10,
 };
+
+// Tick-stamped gameplay payloads. These are serialized independently of the
+// envelope so host and guest use the same deterministic wire representation.
+inline constexpr std::size_t MaxNetworkPlayers = 4;
+inline constexpr std::uint8_t MaxCharacterId = 10;
+
+struct CharacterSelectionMessage {
+    std::uint8_t playerIndex = 0;
+    std::uint8_t characterId = 0;
+    std::uint32_t effectiveTick = 0;
+};
+
+struct PlayerInputMessage {
+    std::uint8_t playerIndex = 0;
+    std::uint16_t buttons = 0;
+    std::int8_t stickX = 0;
+    std::int8_t stickY = 0;
+    std::uint32_t tick = 0;
+};
+
+bool EncodeCharacterSelection(const CharacterSelectionMessage& message, std::vector<std::uint8_t>& output);
+bool DecodeCharacterSelection(std::span<const std::uint8_t> payload, CharacterSelectionMessage& output);
+bool EncodePlayerInput(const PlayerInputMessage& message, std::vector<std::uint8_t>& output);
+bool DecodePlayerInput(std::span<const std::uint8_t> payload, PlayerInputMessage& output);
 
 struct Envelope {
     std::uint16_t protocolVersion = ProtocolVersion;

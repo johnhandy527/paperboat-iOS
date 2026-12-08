@@ -23,6 +23,13 @@ void JoinRoom(const std::string& code) {
 void LeaveRoom() {
 }
 
+bool SendCharacterSelection(std::uint8_t, std::uint32_t) {
+    return false;
+}
+bool SendPlayerInput(std::uint16_t, std::int8_t, std::int8_t, std::uint32_t) {
+    return false;
+}
+
 RoomSnapshot GetRoomSnapshot() {
     RoomSnapshot snapshot;
     snapshot.status = RoomStatus::Error;

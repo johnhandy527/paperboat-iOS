@@ -80,5 +80,42 @@ int main() {
     noSession.sessionId.fill(0);
     ok &= Check(!EncodeEnvelope(noSession, frame), "zero session identifier is rejected");
 
+
+    CharacterSelectionMessage selection {2, 8, 0x01020304};
+    std::vector<std::uint8_t> selectionPayload;
+    ok &= Check(EncodeCharacterSelection(selection, selectionPayload), "character selection payload encodes");
+    CharacterSelectionMessage decodedSelection;
+    ok &= Check(DecodeCharacterSelection(selectionPayload, decodedSelection), "character selection payload decodes");
+    ok &= Check(decodedSelection.playerIndex == selection.playerIndex &&
+                decodedSelection.characterId == selection.characterId &&
+                decodedSelection.effectiveTick == selection.effectiveTick, "character selection round trip preserves fields");
+    auto invalidSelection = selection;
+    invalidSelection.characterId = 11;
+    ok &= Check(!EncodeCharacterSelection(invalidSelection, selectionPayload), "unknown character selection is rejected");
+    ok &= Check(!DecodeCharacterSelection(std::vector<std::uint8_t>{0, 11, 0, 0, 0, 1}, decodedSelection),
+                "unknown character selection payload is rejected");
+
+    PlayerInputMessage input {1, 0x1234, -100, 97, 0x10203040};
+    std::vector<std::uint8_t> inputPayload;
+    ok &= Check(EncodePlayerInput(input, inputPayload), "player input payload encodes");
+    PlayerInputMessage decodedInput;
+    ok &= Check(DecodePlayerInput(inputPayload, decodedInput), "player input payload decodes");
+    ok &= Check(decodedInput.playerIndex == input.playerIndex &&
+                decodedInput.buttons == input.buttons &&
+                decodedInput.stickX == input.stickX &&
+                decodedInput.stickY == input.stickY &&
+                decodedInput.tick == input.tick, "player input round trip preserves fields");
+    auto invalidInput = input;
+    invalidInput.playerIndex = 4;
+    ok &= Check(!EncodePlayerInput(invalidInput, inputPayload), "out-of-range player input is rejected");
+    inputPayload.pop_back();
+    ok &= Check(!DecodePlayerInput(inputPayload, decodedInput), "truncated player input is rejected");
+
+    Envelope gameplay = original;
+    gameplay.type = MessageType::PlayerInput;
+    ok &= Check(EncodeEnvelope(gameplay, frame), "player input envelope type is accepted");
+    gameplay.type = MessageType::CharacterSelection;
+    ok &= Check(EncodeEnvelope(gameplay, frame), "character selection envelope type is accepted");
+
     return ok ? 0 : 1;
 }

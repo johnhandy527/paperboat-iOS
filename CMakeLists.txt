@@ -805,4 +805,17 @@ if(BUILD_TESTING)
         ${CMAKE_SOURCE_DIR}/src/port/characters
     )
     add_test(NAME CharacterController COMMAND PaperboatCharacterControllerTests)
+
+    add_executable(PaperboatRemotePlayerActorsTests EXCLUDE_FROM_ALL
+        tests/online/RemotePlayerActorsTests.cpp
+        src/port/world/RemotePlayerActors.cpp
+        src/port/characters/CharacterController.cpp
+        src/port/online/CoopProtocol.cpp
+    )
+    target_include_directories(PaperboatRemotePlayerActorsTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/port
+        ${CMAKE_SOURCE_DIR}/src/port/characters
+        ${CMAKE_SOURCE_DIR}/src/port/online
+    )
+    add_test(NAME RemotePlayerActors COMMAND PaperboatRemotePlayerActorsTests)
 endif()

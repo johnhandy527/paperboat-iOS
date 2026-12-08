@@ -1,5 +1,7 @@
 #include "OnlineRoomWindow.h"
 #include "RoomClient.hpp"
+#include "port/world/RemotePlayerActors.h"
+#include <array>
 
 #include <cstdio>
 #include <imgui.h>
@@ -62,8 +64,33 @@ void OnlineRoomWindow::DrawElement() {
             ImGui::SetClipboardText(snapshot.roomCode.c_str());
         }
         ImGui::Text("Members: %u / 4", snapshot.members);
+        if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
+            static const std::array<const char*, 11> characterNames { "Mario",   "Peach",   "Shy Guy", "Daisy",
+                                                                      "Wario",   "Waluigi", "Yoshi",   "Birdo",
+                                                                      "Pauline", "Luigi",   "Bowser" };
+            ImGui::Separator();
+            ImGui::Text("Player %u character", snapshot.playerIndex + 1);
+            if (ImGui::Combo(
+                    "##paperboat-character", &mSelectedCharacter, characterNames.data(),
+                    static_cast<int>(characterNames.size())
+                ))
+            {
+                if (PaperBoat::Online::SendCharacterSelection(
+                        static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick()
+                    ))
+                {
+                    mHasSentCharacter = true;
+                }
+            } else if (!mHasSentCharacter) {
+                mHasSentCharacter = PaperBoat::Online::SendCharacterSelection(
+                    static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick()
+                );
+            }
+            ImGui::TextDisabled("Selection is sent to the room relay; remote actor simulation hookup is engine-side.");
+        }
         if (ImGui::Button("Leave room")) {
             PaperBoat::Online::LeaveRoom();
+            mHasSentCharacter = false;
         }
     } else {
         const bool busy = snapshot.status == PaperBoat::Online::RoomStatus::Requesting

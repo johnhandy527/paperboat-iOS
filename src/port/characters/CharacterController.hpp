@@ -19,6 +19,8 @@ enum class CharacterId : std::uint8_t {
     Yoshi,
     Birdo,
     Pauline,
+    Luigi,
+    Bowser,
     Count
 };
 
@@ -32,7 +34,9 @@ enum class AbilityId : std::uint8_t {
     Feint,
     FlutterJump,
     EggShot,
-    SoundWave
+    SoundWave,
+    GreenMissile,
+    FireBreath
 };
 
 enum InputButton : std::uint16_t {
