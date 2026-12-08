@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -115,4 +116,24 @@ func TestMatchmakingCancelAndBuildValidation(t *testing.T) {
     if cancelled.Code!=http.StatusOK {t.Fatalf("cancel status=%d",cancelled.Code)}
     status:=httptest.NewRequest(http.MethodGet,"/v1/matchmaking/status",nil);status.Header.Set("Authorization","Bearer "+ticket.Ticket);statusResponse:=httptest.NewRecorder();h.ServeHTTP(statusResponse,status)
     if statusResponse.Code!=http.StatusNotFound {t.Fatalf("cancelled ticket still active: %d",statusResponse.Code)}
+}
+func TestPBMCV1CrossLanguageGoldenVector(t *testing.T) {
+	rm := &room{sessionID: [16]byte{0x11}}
+	p := &peer{id: [16]byte{0x22}, role: RoleGuest}
+	frame := encodeServiceFrame(rm.sessionID, p.id, 7, 3, []byte{0x01, 0x02, 0x03, 0xFE})
+	expected, err := hex.DecodeString(
+		"50424d4300010300" +
+			"11000000000000000000000000000000" +
+			"22000000000000000000000000000000" +
+			"000000000000000700000004010203fe",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(frame, expected) {
+		t.Fatalf("Go relay encoder differs from PBMC v1 golden vector:\n got %x\nwant %x", frame, expected)
+	}
+	if !validClientFrame(rm, p, expected) {
+		t.Fatal("Go relay parser rejected the shared PBMC v1 golden vector")
+	}
 }
