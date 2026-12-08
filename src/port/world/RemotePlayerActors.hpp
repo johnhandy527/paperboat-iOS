@@ -2,6 +2,7 @@
 
 #include "port/characters/CharacterController.hpp"
 #include "port/online/CoopProtocol.hpp"
+#include "port/world/RemotePlayerActors.h"
 
 #include <array>
 #include <cstdint>
@@ -29,12 +30,3 @@ bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, Onli
 
 } // namespace PaperBoat::World
 
-extern "C" {
-void PaperBoat_ResetRemotePlayerActors(void);
-int PaperBoat_ApplyRemoteCharacterSelection(std::uint8_t playerIndex, std::uint8_t characterId, std::uint32_t effectiveTick);
-int PaperBoat_ApplyRemotePlayerInput(std::uint8_t playerIndex, std::uint16_t buttons, std::int8_t stickX,
-                                     std::int8_t stickY, std::uint32_t tick);
-int PaperBoat_GetRemotePlayerCharacter(std::uint8_t playerIndex, std::uint8_t* characterId);
-int PaperBoat_ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick,
-                                       std::uint16_t* buttons, std::int8_t* stickX, std::int8_t* stickY);
-}
