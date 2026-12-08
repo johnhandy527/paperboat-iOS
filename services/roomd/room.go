@@ -48,7 +48,7 @@ type room struct {
 	serviceSequence uint64
 }
 type credential struct { room *room; peer *peer }
-type matchTicket struct { tokenHash [32]byte; clientBuild string; createdAt time.Time; expiresAt time.Time; result *roomResponse }
+type matchTicket struct { tokenHash [32]byte; platform string; compatibilityID string; clientBuild string; createdAt time.Time; expiresAt time.Time; result *roomResponse }
 type RoomServer struct {
 	mu sync.Mutex
 	rooms map[string]*room
@@ -89,33 +89,149 @@ func (s *RoomServer) Handler() http.Handler {
 	})
 }
 func (s *RoomServer) queueMatch(w http.ResponseWriter, r *http.Request) {
-    s.cleanupExpired()
-    var req struct { ClientBuild string `json:"client_build"` }
-    if r.Body == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil { writeError(w,400,"invalid_request"); return }
-    req.ClientBuild = strings.TrimSpace(req.ClientBuild)
-    if req.ClientBuild == "" || len(req.ClientBuild) > 64 { writeError(w,400,"invalid_client_build"); return }
-    raw := make([]byte,32); if _,err:=rand.Read(raw); err!=nil { writeError(w,500,"internal_error"); return }
-    token := base64.RawURLEncoding.EncodeToString(raw)
-    ticket := &matchTicket{tokenHash:sha256.Sum256([]byte(token)),clientBuild:req.ClientBuild,createdAt:s.now(),expiresAt:s.now().Add(matchWait)}
-    s.mu.Lock()
-    var opponent *matchTicket
-    for _,waiting := range s.waiting { if waiting!=nil && waiting.result==nil && waiting.clientBuild==ticket.clientBuild && s.now().Before(waiting.expiresAt) { opponent=waiting; break } }
-    if opponent==nil { s.matchTickets[ticket.tokenHash]=ticket; s.waiting=append(s.waiting,ticket); s.mu.Unlock(); writeJSON(w,202,map[string]any{"status":"searching","ticket":token,"expires_at":ticket.expiresAt.UTC()}); return }
-    host,hostToken,hostErr:=newPeer(RoleHost); guest,guestToken,guestErr:=newPeer(RoleGuest)
-    if hostErr!=nil || guestErr!=nil { s.mu.Unlock(); writeError(w,500,"internal_error"); return }
-    now:=s.now(); rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(roomLifetime),peers:make(map[string]*peer)}
-    if _,err:=rand.Read(rm.sessionID[:]); err!=nil { s.mu.Unlock(); writeError(w,500,"internal_error"); return }
-    if _,err:=rand.Read(rm.serviceID[:]); err!=nil { s.mu.Unlock(); writeError(w,500,"internal_error"); return }
-    for attempts:=0;attempts<8;attempts++ { code,err:=newRoomCode(); if err!=nil { s.mu.Unlock();writeError(w,500,"internal_error");return }; if _,exists:=s.rooms[code];!exists { rm.code=code;break } }
-    if rm.code=="" { s.mu.Unlock();writeError(w,503,"room_capacity");return }
-    rm.peers[idString(host.id)]=host; rm.peers[idString(guest.id)]=guest; s.rooms[rm.code]=rm
-    s.tokens[host.tokenHash]=credential{room:rm,peer:host}; s.tokens[guest.tokenHash]=credential{room:rm,peer:guest}
-    hostResult:=makeRoomResponse(r,rm,host,hostToken); guestResult:=makeRoomResponse(r,rm,guest,guestToken)
-    opponent.result=&hostResult; opponent.expiresAt=rm.expiresAt; ticket.result=&guestResult; ticket.expiresAt=rm.expiresAt
-    s.matchTickets[ticket.tokenHash]=ticket; s.waiting=removeWaiting(s.waiting,opponent); s.mu.Unlock()
-    writeJSON(w,200,map[string]any{"status":"matched","room":guestResult})
+	s.cleanupExpired()
+	var req struct {
+		Platform        string `json:"platform"`
+		CompatibilityID string `json:"compatibility_id"`
+		ClientBuild     string `json:"client_build"`
+	}
+	if r.Body == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	req.Platform = strings.ToLower(strings.TrimSpace(req.Platform))
+	req.CompatibilityID = strings.TrimSpace(req.CompatibilityID)
+	req.ClientBuild = strings.TrimSpace(req.ClientBuild)
+	if !isSupportedPlatform(req.Platform) {
+		writeError(w, http.StatusBadRequest, "invalid_platform")
+		return
+	}
+	if req.CompatibilityID == "" || len(req.CompatibilityID) > 64 || req.ClientBuild == "" || len(req.ClientBuild) > 96 {
+		writeError(w, http.StatusBadRequest, "invalid_compatibility")
+		return
+	}
+
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	ticket := &matchTicket{
+		tokenHash: sha256.Sum256([]byte(token)),
+		platform: req.Platform,
+		compatibilityID: req.CompatibilityID,
+		clientBuild: req.ClientBuild,
+		createdAt: s.now(),
+		expiresAt: s.now().Add(matchWait),
+	}
+
+	s.mu.Lock()
+	s.waiting = removeExpiredWaiting(s.waiting, s.now())
+	var opponent *matchTicket
+	for _, waiting := range s.waiting {
+		if waiting != nil && waiting.result == nil &&
+			waiting.compatibilityID == ticket.compatibilityID &&
+			isCrossPlatformPair(waiting.platform, ticket.platform) &&
+			s.now().Before(waiting.expiresAt) {
+			opponent = waiting
+			break
+		}
+	}
+	if opponent == nil {
+		s.matchTickets[ticket.tokenHash] = ticket
+		s.waiting = append(s.waiting, ticket)
+		s.mu.Unlock()
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"status": "searching", "ticket": token, "expires_at": ticket.expiresAt.UTC(),
+		})
+		return
+	}
+
+	host, guest := opponent, ticket
+	if isDesktopPlatform(opponent.platform) {
+		host, guest = opponent, ticket
+	} else {
+		host, guest = ticket, opponent
+	}
+	hostPeer, hostToken, hostErr := newPeer(RoleHost)
+	guestPeer, guestToken, guestErr := newPeer(RoleGuest)
+	if hostErr != nil || guestErr != nil {
+		s.mu.Unlock()
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	now := s.now()
+	rm := &room{
+		createdAt: now, expiresAt: now.Add(roomLifetime), joinExpiresAt: now.Add(roomLifetime),
+		peers: make(map[string]*peer),
+	}
+	if _, err := rand.Read(rm.sessionID[:]); err != nil {
+		s.mu.Unlock()
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	if _, err := rand.Read(rm.serviceID[:]); err != nil {
+		s.mu.Unlock()
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	for attempts := 0; attempts < 8; attempts++ {
+		code, err := newRoomCode()
+		if err != nil {
+			s.mu.Unlock()
+			writeError(w, http.StatusInternalServerError, "internal_error")
+			return
+		}
+		if _, exists := s.rooms[code]; !exists {
+			rm.code = code
+			break
+		}
+	}
+	if rm.code == "" {
+		s.mu.Unlock()
+		writeError(w, http.StatusServiceUnavailable, "room_capacity")
+		return
+	}
+	rm.peers[idString(hostPeer.id)] = hostPeer
+	rm.peers[idString(guestPeer.id)] = guestPeer
+	s.rooms[rm.code] = rm
+	s.tokens[hostPeer.tokenHash] = credential{room: rm, peer: hostPeer}
+	s.tokens[guestPeer.tokenHash] = credential{room: rm, peer: guestPeer}
+	hostResponse := makeRoomResponse(r, rm, hostPeer, hostToken)
+	guestResponse := makeRoomResponse(r, rm, guestPeer, guestToken)
+	host.result = &hostResponse
+	guest.result = &guestResponse
+	host.expiresAt = rm.expiresAt
+	guest.expiresAt = rm.expiresAt
+	s.matchTickets[host.tokenHash] = host
+	s.matchTickets[guest.tokenHash] = guest
+	s.waiting = removeWaiting(s.waiting, opponent)
+	s.mu.Unlock()
+
+	if ticket == host {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "matched", "room": hostResponse})
+	} else {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "matched", "room": guestResponse})
+	}
 }
 
+func isSupportedPlatform(platform string) bool {
+	switch platform {
+	case "ios", "windows", "macos", "linux":
+		return true
+	default:
+		return false
+	}
+}
+
+func isDesktopPlatform(platform string) bool {
+	return platform == "windows" || platform == "macos" || platform == "linux"
+}
+
+func isCrossPlatformPair(a, b string) bool {
+	return (a == "ios" && isDesktopPlatform(b)) || (b == "ios" && isDesktopPlatform(a))
+}
 func (s *RoomServer) matchStatus(w http.ResponseWriter,r *http.Request) {
     token,ok:=bearerToken(r); if !ok { writeError(w,401,"unauthorized");return }
     hash:=sha256.Sum256([]byte(token)); s.mu.Lock(); ticket:=s.matchTickets[hash]
