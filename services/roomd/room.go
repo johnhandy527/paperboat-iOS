@@ -121,6 +121,7 @@ func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
 	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
 	rm:=cred.room
+	if normalizeCode(r.PathValue("code"))!=rm.code { writeError(w,404,"room_not_found");return }
 	var selfConn *websocket.Conn
 	var closeConns []*websocket.Conn
 	s.mu.Lock()
