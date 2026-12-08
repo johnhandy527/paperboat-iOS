@@ -8,31 +8,31 @@ namespace PaperBoat::Online {
 namespace {
 
     void WriteU16(std::vector<std::uint8_t>& out, std::uint16_t value) {
-    out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
-    out.push_back(static_cast<std::uint8_t>(value & 0xff));
-}
+        out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
+        out.push_back(static_cast<std::uint8_t>(value & 0xff));
+    }
 
     void WriteU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    out.push_back(static_cast<std::uint8_t>((value >> 24) & 0xff));
-    out.push_back(static_cast<std::uint8_t>((value >> 16) & 0xff));
-    out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
-    out.push_back(static_cast<std::uint8_t>(value & 0xff));
-}
+        out.push_back(static_cast<std::uint8_t>((value >> 24) & 0xff));
+        out.push_back(static_cast<std::uint8_t>((value >> 16) & 0xff));
+        out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xff));
+        out.push_back(static_cast<std::uint8_t>(value & 0xff));
+    }
 
     std::uint16_t ReadU16(std::span<const std::uint8_t> data, std::size_t offset) {
         return static_cast<std::uint16_t>(
             (static_cast<std::uint16_t>(data[offset]) << 8) | static_cast<std::uint16_t>(data[offset + 1])
         );
-}
+    }
 
     std::uint32_t ReadU32(std::span<const std::uint8_t> data, std::size_t offset) {
         return (static_cast<std::uint32_t>(data[offset]) << 24) | (static_cast<std::uint32_t>(data[offset + 1]) << 16)
             | (static_cast<std::uint32_t>(data[offset + 2]) << 8) | static_cast<std::uint32_t>(data[offset + 3]);
-}
+    }
 
     bool HasDigest(const std::array<std::uint8_t, StateHashBytes>& digest) {
-    return std::any_of(digest.begin(), digest.end(), [](std::uint8_t byte) { return byte != 0; });
-}
+        return std::any_of(digest.begin(), digest.end(), [](std::uint8_t byte) { return byte != 0; });
+    }
 
 } // namespace
 
