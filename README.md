@@ -15,15 +15,13 @@ Official Discord: https://discord.gg/harbourmasters
 *If you're having any trouble after reading through this `README`, feel free ask for help in the PaperBoat text channels. Please keep in mind that we do not condone piracy.*
 
 # Quick Start
-
-PaperBoat does not include any copyrighted assets.  You are required to provide a supported copy of the game.
+PaperBoat does not include any copyrighted assets. You are required to provide a supported copy of the game.
 
 ### 1. Verify your ROM dump
 US SHA1 Hash: `3837f44cda784b466c9a2d99df70d77c322b97a0`
 You can verify you have dumped a supported copy of the game by using the compatibility checker at https://paperboat.equipment/.
 
 ### 2. Download PaperBoat from [Releases](https://github.com/HarbourMasters/PaperBoat/releases)
-
 ### 3. Launch the Game!
 #### Windows
 * Extract the zip
@@ -38,7 +36,6 @@ You can verify you have dumped a supported copy of the game by using the compati
 * When prompted, select your supported copy of the game.
 
 ### 4. Play!
-
 Congratulations, you are now sailing with PaperBoat! Have fun!
 
 # Configuration
@@ -67,7 +64,9 @@ If you're having an issue with crashing, you can also change the API manually in
 
 # Custom Assets
 
-Custom assets are packed in `.o2r` or `.otr` files. To use custom assets, place them in the `mods` folder.
+Custom assets are packed in `.o2r` or `.otr` files. To use custom assets, place them in the `mods` folder. The Mods window discovers archive packages and unpacked mod folders, lets you enable/disable them, and controls override priority. Changes take effect after restarting PaperBoat.
+
+For custom model replacements, see [Custom Model Modding](docs/MODEL_MODDING.md). Model mods must contain PaperBoat-compatible PM64/Fast3D resources at the same virtual paths as the resources they replace; raw `.obj`, `.fbx`, `.gltf`, and `.glb` files are not loaded directly.
 
 If you're interested in creating and/or packing your own custom asset `.o2r`/`.otr` files, check out the following tools:
 * [**retro - OTR and O2R generator**](https://github.com/HarbourMasters64/retro)

@@ -1,5 +1,6 @@
 #include "PaperboatMenu.h"
 #include "PaperboatInputEditorWindow.h"
+#include "port/online/OnlineRoomWindow.h"
 
 #include "ShipInit.hpp"
 #include "port/ui/cvar_prefixes.h"
@@ -13,6 +14,7 @@
 
 namespace PaperboatGui {
 extern std::shared_ptr<PaperboatMenu> mPaperboatMenu;
+extern std::shared_ptr<OnlineRoomWindow> mOnlineRoomWindow;
 
 using namespace UIWidgets;
 
@@ -88,6 +90,9 @@ void PaperboatMenu::InitElement() {
     AddMenuEnhancements();
     AddMenuShaderSettings();
     AddMenuDevTools();
+#if defined(PLATFORM_IOS)
+    AddMenuOnline();
+#endif
 
     if (CVarGetInteger(CVAR_SETTING("Menu.SidebarSearch"), 0)) {
         InsertSidebarSearch();
@@ -160,4 +165,17 @@ void PaperboatMenu::Draw() {
 void PaperboatMenu::DrawElement() {
     Ship::Menu::DrawElement();
 }
+void PaperboatMenu::AddMenuOnline() {
+    AddMenuEntry("Online", CVAR_SETTING("Menu.OnlineSidebarSection"));
+    WidgetPath path = { "Online", "Rooms", SECTION_COLUMN_1 };
+    AddSidebarEntry("Online", path.sidebarName, 1);
+    AddWidget(path, "Open Online Room", WIDGET_BUTTON)
+        .Callback([](WidgetInfo&) {
+            if (mOnlineRoomWindow) {
+                mOnlineRoomWindow->Show();
+            }
+        })
+        .Options(ButtonOptions().Tooltip("Create or join a two-player internet room."));
+}
+
 } // namespace PaperboatGui

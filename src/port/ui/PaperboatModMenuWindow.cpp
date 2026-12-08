@@ -376,6 +376,12 @@ void PaperboatModMenuWindow::DrawElement() {
         "Priority runs top to bottom: a mod overrides everything listed below it.\n"
         "Drag an entry or use the arrows to reorder the enabled list."
     );
+    ImGui::TextWrapped(
+        "Custom model replacements use the normal PM64 model/Fast3D resource loader. Add an .o2r or .zip "
+        "package (or an unpacked mod folder) containing replacement resources at the original virtual asset "
+        "paths. Raw .obj/.fbx/.gltf/.glb files are source meshes and must be converted before the game can use them. "
+        "On iPad, place mod packages in Documents/mods using the Files app."
+    );
 
     DrawModManager();
 }

@@ -12,6 +12,7 @@
 #include "Notification.h"
 #include "PaperboatInputEditorWindow.h"
 #include "PaperboatModMenuWindow.h"
+#include "port/online/OnlineRoomWindow.h"
 #include "TouchControls.h"
 #include "port/ui/devtools/hooks/EventDebugger.h"
 #include <ship/window/gui/ConsoleWindow.h>
@@ -36,6 +37,7 @@ std::shared_ptr<SaveEditorWindow> mSaveEditorWindow;
 std::shared_ptr<ActorBlueprintEditorWindow> mActorBlueprintEditorWindow;
 std::shared_ptr<PaperboatModMenuWindow> mModMenuWindow;
 std::shared_ptr<TouchControlsOverlay> mTouchControlsOverlay;
+std::shared_ptr<OnlineRoomWindow> mOnlineRoomWindow;
 
 UIWidgets::Colors GetMenuThemeColor() {
     return mPaperboatMenu->GetMenuThemeColor();
@@ -108,6 +110,11 @@ void SetupGuiElements() {
     mTouchControlsOverlay = std::make_shared<TouchControlsOverlay>(CVAR_WINDOW("TouchControls"), "##TouchControls");
     gui->AddGuiWindow(mTouchControlsOverlay);
     mTouchControlsOverlay->Show();
+
+#if defined(PLATFORM_IOS)
+    mOnlineRoomWindow = std::make_shared<OnlineRoomWindow>(CVAR_WINDOW("OnlineRoom"), "Online Room");
+    gui->AddGuiWindow(mOnlineRoomWindow);
+#endif
 }
 
 void Destroy() {
@@ -128,6 +135,7 @@ void Destroy() {
     mActorBlueprintEditorWindow = nullptr;
     mModMenuWindow = nullptr;
     mTouchControlsOverlay = nullptr;
+    mOnlineRoomWindow = nullptr;
 }
 
 void RegisterPopup(

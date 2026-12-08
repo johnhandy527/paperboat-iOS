@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+namespace PaperBoat::Online {
+
+enum class RoomStatus {
+    Idle,
+    Requesting,
+    Connecting,
+    Searching,
+    Connected,
+    Disconnected,
+    Error
+};
+
+struct RoomSnapshot {
+    RoomStatus status = RoomStatus::Idle;
+    std::string serviceUrl;
+    std::string roomCode;
+    std::string role;
+    std::string message;
+    std::uint32_t members = 0;
+};
+
+void SetRoomServiceURL(const std::string& url);
+void CreateRoom();
+void FindMatch();
+void CancelMatch();
+void JoinRoom(const std::string& code);
+void LeaveRoom();
+RoomSnapshot GetRoomSnapshot();
+
+} // namespace PaperBoat::Online
