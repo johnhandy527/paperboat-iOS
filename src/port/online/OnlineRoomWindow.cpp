@@ -50,8 +50,12 @@ void OnlineRoomWindow::DrawElement() {
         if (ImGui::Button("Cancel matchmaking", ImVec2(-1, 0))) {
             PaperBoat::Online::CancelMatch();
         }
-    } else if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
-        ImGui::Text("Connected as %s", snapshot.role.c_str());
+    } else if (!snapshot.roomCode.empty()) {
+        if (snapshot.status == PaperBoat::Online::RoomStatus::Connected) {
+            ImGui::Text("Connected as %s", snapshot.role.c_str());
+        } else {
+            ImGui::TextWrapped("Room allocated; connecting to relay...");
+        }
         ImGui::Text("Room code: %s", snapshot.roomCode.c_str());
         ImGui::SameLine();
         if (ImGui::SmallButton("Copy")) {
