@@ -116,8 +116,15 @@ void ReceiveNext(NSURLSessionWebSocketTask* task) {
                             World::ApplyRemotePlayerInput(input);
                         }
                     } else if(envelope.type==MessageType::RoomState) {
-                        NSDictionary* state=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-                        (void)state;
+                        NSData* stateData=[NSData dataWithBytes:envelope.payload.data() length:envelope.payload.size()];
+                        NSDictionary* state=[NSJSONSerialization JSONObjectWithData:stateData options:0 error:nil];
+                        NSNumber* members=state[@"members"];
+                        if([members isKindOfClass:[NSNumber class]]) {
+                            std::lock_guard<std::mutex> lock(gMutex);
+                            gSnapshot.members=members.unsignedIntValue;
+                            gSnapshot.status=RoomStatus::Connected;
+                            gSnapshot.message="Connected to room relay";
+                        }
                     }
                 }
             }
