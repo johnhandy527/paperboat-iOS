@@ -30,6 +30,6 @@ Matchmaking groups exactly four oldest waiting players with an identical client_
 
 ## Deployment and security
 
-Deploy one instance behind a TLS-terminating reverse proxy or managed HTTPS ingress. The service uses in-memory room state, so run exactly one replica until a shared transactional store and cross-instance relay are implemented. Do not expose plain HTTP publicly. Set LISTEN_ADDR to the container listener (default :8080); forward WebSocket upgrades and use a suitable idle timeout. Ensure edge access logs never record Authorization headers and rate-limit room creation and joining.
+Deploy one instance behind a TLS-terminating reverse proxy or managed HTTPS ingress. The service uses in-memory room state, so run exactly one replica until a shared transactional store and cross-instance relay are implemented. Do not expose plain HTTP publicly. The server honors LISTEN_ADDR first, then a platform-provided PORT, and defaults to :8080. Forward WebSocket upgrades and use a suitable idle timeout. Ensure edge access logs never record Authorization headers and rate-limit room creation and joining.
 
 The room token authenticates a room participant; it is not a user account or identity provider. The host remains authoritative for game-state decisions. The service validates transport identity, not partner-action availability or game state. This is not yet a playable multiplayer implementation. Four-player matchmaking and relay capacity do not, by themselves, implement partner gameplay or host-authoritative game-state synchronization.
