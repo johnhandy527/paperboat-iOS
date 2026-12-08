@@ -1,5 +1,6 @@
 #include "OnlineRoomWindow.h"
-#include "RoomClient.hpp"\n#include <array>
+#include "RoomClient.hpp"
+#include <array>
 
 #include <cstdio>
 #include <imgui.h>
