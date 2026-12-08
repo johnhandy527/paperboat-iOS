@@ -324,13 +324,17 @@ func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-T
 func writeError(w http.ResponseWriter,status int,code string){writeJSON(w,status,errorResponse{Error:code})}
 func validClientFrame(rm *room,p *peer,frame []byte)bool{
 	if len(frame)<52||len(frame)>maxFrameBytes||string(frame[:4])!="PBMC"||binary.BigEndian.Uint16(frame[4:6])!=protocolVersion||frame[7]!=0{return false}
-	typ:=frame[6];if typ<1||typ>8{return false}
+	typ:=frame[6];if typ<1||typ>10{return false}
 	if string(frame[8:24])!=string(rm.sessionID[:])||string(frame[24:40])!=string(p.id[:]){return false}
 	seq:=binary.BigEndian.Uint64(frame[40:48]);payloadLen:=binary.BigEndian.Uint32(frame[48:52])
 	if seq==0||payloadLen>64*1024||len(frame)!=52+int(payloadLen){return false}
 	if typ==2||typ==8{return false}
-	if p.role==RoleGuest&&typ!=1&&typ!=3&&typ!=7{return false}
-	if p.role==RoleHost&&typ!=1&&typ!=4&&typ!=5&&typ!=6&&typ!=7{return false}
+	// Guests may only submit input/selection for their authenticated player slot.
+	// The host is allowed to rebroadcast any slot after assigning its canonical tick.
+	if p.role==RoleGuest && typ==9 && (payloadLen!=6 || int(frame[52])!=p.playerIndex) { return false }
+	if p.role==RoleGuest && typ==10 && (payloadLen!=9 || int(frame[52])!=p.playerIndex) { return false }
+	if p.role==RoleGuest&&typ!=1&&typ!=3&&typ!=7&&typ!=9&&typ!=10{return false}
+	if p.role==RoleHost&&typ!=1&&typ!=4&&typ!=5&&typ!=6&&typ!=7&&typ!=9&&typ!=10{return false}
 	rm.mu.Lock();defer rm.mu.Unlock()
 	if seq<=p.lastSequence{return false};p.lastSequence=seq;return true
 }

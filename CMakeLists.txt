@@ -791,6 +791,7 @@ if(BUILD_TESTING)
     add_executable(PaperboatOnlineProtocolTests EXCLUDE_FROM_ALL
         tests/online/CoopProtocolTests.cpp
         src/port/online/CoopProtocol.cpp
+        src/port/online/HostTickCoordinator.cpp
     )
     target_include_directories(PaperboatOnlineProtocolTests PRIVATE
         ${CMAKE_SOURCE_DIR}/src/port/online
