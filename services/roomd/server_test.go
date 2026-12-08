@@ -59,6 +59,10 @@ func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
 	if validClientFrame(rm,p,wrong){t.Fatal("forged sender accepted")}
 	hostOnly:=encodeServiceFrame(rm.sessionID,p.id,2,4,nil)
 	if validClientFrame(rm,p,hostOnly){t.Fatal("guest checkpoint accepted")}
+\tinput:=encodeServiceFrame(rm.sessionID,p.id,3,10,[]byte("input"))
+\tif !validClientFrame(rm,p,input){t.Fatal("authenticated guest gameplay input rejected")}
+\tselection:=encodeServiceFrame(rm.sessionID,p.id,4,9,[]byte("selection"))
+\tif !validClientFrame(rm,p,selection){t.Fatal("authenticated guest character selection rejected")}
 }
 
 func TestLeaveRevokesCredentialAndHostClosesRoom(t *testing.T) {
