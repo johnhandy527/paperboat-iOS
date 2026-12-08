@@ -184,11 +184,17 @@ bool CaptureEngineStateCheckpoint(std::uint32_t simulationTick, GameCheckpoint& 
 }
 
 bool ValidateEngineStateCheckpoint(const GameCheckpoint& checkpoint) {
-    if (checkpoint.schemaVersion != CheckpointSchemaVersion
-        || checkpoint.stateBytes.empty() || checkpoint.stateBytes.size() > MaxCheckpointStateBytes) {
+    if (checkpoint.schemaVersion != CheckpointSchemaVersion || checkpoint.stateBytes.size() < 10
+        || checkpoint.stateBytes.size() > MaxCheckpointStateBytes) {
         return false;
     }
-    return Digest(checkpoint.stateBytes) == checkpoint.stateHash;
+
+    const auto& state = checkpoint.stateBytes;
+    const std::uint16_t stateSchema = static_cast<std::uint16_t>((state[0] << 8) | state[1]);
+    const std::uint16_t areaId = static_cast<std::uint16_t>((state[6] << 8) | state[7]);
+    const std::uint16_t mapId = static_cast<std::uint16_t>((state[8] << 8) | state[9]);
+    const std::uint32_t sceneId = (static_cast<std::uint32_t>(areaId) << 16) | mapId;
+    return stateSchema == 1 && sceneId == checkpoint.sceneId && Digest(state) == checkpoint.stateHash;
 }
 
 } // namespace PaperBoat::Online
