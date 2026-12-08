@@ -38,6 +38,12 @@ std::string ToString(NSString* value) {
 NSString* ClientBuildID() {
     return ToNSString(std::string("ios-") + gBuildVersion + "-" + gGitCommitHash + "-pbmc1");
 }
+NSString* CompatibilityID() {
+    return ToNSString(std::string("paperboat-") + gBuildVersion + "-" + gGitCommitHash + "-pbmc1");
+}
+NSDictionary* ClientIdentity() {
+    return @{@"client_build": ClientBuildID(), @"platform": @"ios", @"compatibility_id": CompatibilityID()};
+}
 bool IsValidRoomCode(const std::string& code) {
     if (code.size() != 8) return false;
     const std::string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -67,7 +73,7 @@ std::vector<std::uint8_t> MakeHelloFrame() {
         session=DecodeHexID(gSessionHex);
         sender=DecodeHexID(gSenderHex);
     }
-    NSString* payloadText=[NSString stringWithFormat:@"{\"protocol_version\":1,\"role\":\"%@\"}",ToNSString(role)];
+    NSString* payloadText=[NSString stringWithFormat:@"{\"protocol_version\":1,\"role\":\"%@\",\"platform\":\"ios\",\"compatibility_id\":\"%@\"}",ToNSString(role),CompatibilityID()];
     NSData* payload=[payloadText dataUsingEncoding:NSUTF8StringEncoding];
     const std::size_t length=payload.length;
     std::vector<std::uint8_t> frame(52+length,0);
@@ -182,10 +188,11 @@ void AcceptRoomResponse(NSDictionary* body) {
     std::string sender=ToString(body[@"sender_id"]);
     std::string token=ToString(body[@"token"]);
     std::string role=ToString(body[@"role"]);
+    std::string platform=ToString(body[@"platform"]);
     std::string relay=ToString(body[@"relay_url"]);
     NSNumber* playerIndexValue=body[@"player_index"];
     if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()
-       ||![playerIndexValue isKindOfClass:[NSNumber class]]||playerIndexValue.unsignedIntValue>=4
+       ||platform!="ios"||![playerIndexValue isKindOfClass:[NSNumber class]]||playerIndexValue.unsignedIntValue>=2
        ||(playerIndexValue.unsignedIntValue==0&&role!="host")
        ||(playerIndexValue.unsignedIntValue>0&&role!="guest")) {
         SetError("Invalid room service response");return;
@@ -225,9 +232,7 @@ void PerformRoomRequest(bool join,const std::string& code) {
     NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod=@"POST";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    if(!join) {
-        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];
-    }
+    request.HTTPBody=[NSJSONSerialization dataWithJSONObject:ClientIdentity() options:0 error:nil];
     NSURLSessionDataTask* task=[gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error) {
         if(error!=nil){SetError("Room service request failed");return;}
         NSInteger status=[(NSHTTPURLResponse*)response statusCode];
@@ -252,7 +257,7 @@ void FindMatch() {
     std::string base;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;gSnapshot.status=RoomStatus::Requesting;gSnapshot.message="Finding a compatible player";}
     if(base.empty()){SetError("Set the room service URL first");return;}while(!base.empty()&&base.back()=='/')base.pop_back();
     NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/queue")];if(url==nil){SetError("Invalid matchmaking URL");return;}
-    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":ClientBuildID()} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:ClientIdentity() options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
         if(error!=nil){SetError("Could not enter matchmaking queue");return;}
         NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];NSInteger code=[(NSHTTPURLResponse*)response statusCode];
