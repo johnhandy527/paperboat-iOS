@@ -15,7 +15,7 @@ namespace PaperBoat::Online {
 // enforces a stable envelope, bounded size, scene identity, tick and digest.
 inline constexpr std::uint16_t CheckpointSchemaVersion = 1;
 inline constexpr std::size_t StateHashBytes = 32;
-inline constexpr std::size_t CheckpointHeaderBytes = 52;
+inline constexpr std::size_t CheckpointHeaderBytes = 48;
 inline constexpr std::size_t MaxCheckpointStateBytes = MaxPayloadBytes - CheckpointHeaderBytes;
 
 struct GameCheckpoint {
