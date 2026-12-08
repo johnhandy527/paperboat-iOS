@@ -1,5 +1,7 @@
 #include "sprite.h"
 #include "sprite/player.h"
+#include "sprite/npc/Luigi.h"
+#include "port/characters/PlayableCharacterEngine.h"
 #include "port/Engine.h"
 #include "port/patches/Patches.h"
 #include "port/hooks/Events.h"
@@ -816,6 +818,10 @@ void spr_init_sprites(s32 playerSpriteSet) {
         NpcSpriteInstanceCount[i] = 0;
     }
 
+    for (i = 0; i < ARRAY_COUNT(gLuigiPlayerSpriteInstances); i++) {
+        gLuigiPlayerSpriteInstances[i] = -1;
+    }
+
     for (i = 0; i < ARRAY_COUNT(SpriteInstances); i++) {
         SpriteInstances[i].spriteIndex = 0;
         SpriteInstances[i].componentList = nullptr;
@@ -833,6 +839,65 @@ void spr_render_init(void) {
     spr_clear_quad_cache();
 }
 
+// Luigi uses the game's existing NPC sprite resource (0x82), but is driven by
+// the native player action state. This keeps collision, movement, camera and
+// world interactions on the original player actor rather than creating a
+// decorative NPC that follows Mario.
+static s32 gLuigiPlayerSpriteInstances[3] = { -1, -1, -1 };
+
+static s32 spr_get_luigi_player_sprite_instance(s32 playerInstance) {
+    if (playerInstance < 0 || playerInstance >= ARRAY_COUNT(gLuigiPlayerSpriteInstances)) {
+        return -1;
+    }
+    if (gLuigiPlayerSpriteInstances[playerInstance] < 0) {
+        gLuigiPlayerSpriteInstances[playerInstance] = spr_load_npc_sprite(ANIM_Luigi_Still, nullptr);
+    }
+    return gLuigiPlayerSpriteInstances[playerInstance];
+}
+
+static void spr_release_luigi_player_sprite_instances(void) {
+    s32 i;
+    for (i = 0; i < ARRAY_COUNT(gLuigiPlayerSpriteInstances); i++) {
+        if (gLuigiPlayerSpriteInstances[i] >= 0) {
+            spr_free_sprite(gLuigiPlayerSpriteInstances[i]);
+            gLuigiPlayerSpriteInstances[i] = -1;
+        }
+    }
+}
+
+static s32 spr_get_luigi_player_animation(s32 requestedAnimID) {
+    const b32 backFacing = (requestedAnimID & SPRITE_ID_BACK_FACING) != 0;
+
+    switch (gPlayerStatus.actionState) {
+        case ACTION_STATE_IDLE:
+            return backFacing ? ANIM_Luigi_IdleBack : ANIM_Luigi_Idle;
+        case ACTION_STATE_WALK:
+        case ACTION_STATE_STEP_DOWN:
+            return backFacing ? ANIM_Luigi_WalkBack : ANIM_Luigi_Walk;
+        case ACTION_STATE_RUN:
+            return backFacing ? ANIM_Luigi_RunBack : ANIM_Luigi_Run;
+        case ACTION_STATE_JUMP:
+        case ACTION_STATE_BOUNCE:
+        case ACTION_STATE_HOP:
+        case ACTION_STATE_LAUNCH:
+        case ACTION_STATE_SPIN_JUMP:
+        case ACTION_STATE_TORNADO_JUMP:
+            return ANIM_Luigi_Jump;
+        case ACTION_STATE_FALLING:
+        case ACTION_STATE_SPIN_POUND:
+        case ACTION_STATE_TORNADO_POUND:
+            return ANIM_Luigi_Fall;
+        case ACTION_STATE_LAND:
+        case ACTION_STATE_LANDING_ON_SWITCH:
+        case ACTION_STATE_STEP_DOWN_LAND:
+            return ANIM_Luigi_Land;
+        case ACTION_STATE_TALK:
+            return ANIM_Luigi_Talk;
+        default:
+            return backFacing ? ANIM_Luigi_StillBack : ANIM_Luigi_Still;
+    }
+}
+
 s32 spr_update_player_sprite(s32 spriteInstanceID, s32 animID, f32 timeScale) {
     SpriteAnimData* spriteData;
     SpriteComponent** compList;
@@ -841,6 +906,18 @@ s32 spr_update_player_sprite(s32 spriteInstanceID, s32 animID, f32 timeScale) {
     SpriteRasterCacheEntry** rasterList;
     s32 spriteID = SPR_UNPACK_SPR(animID);
     s32 instanceIdx = spriteInstanceID & 0xFF;
+
+    if (gGameStatusPtr != nullptr && gGameStatusPtr->context == CONTEXT_WORLD
+        && PaperBoat_GetLocalCharacterId() == 9) {
+        s32 luigiInstance = spr_get_luigi_player_sprite_instance(instanceIdx);
+        if (luigiInstance >= 0) {
+            return spr_update_sprite(luigiInstance, spr_get_luigi_player_animation(animID), timeScale);
+        }
+    } else if (gLuigiPlayerSpriteInstances[0] >= 0 || gLuigiPlayerSpriteInstances[1] >= 0
+               || gLuigiPlayerSpriteInstances[2] >= 0) {
+        spr_release_luigi_player_sprite_instances();
+    }
+
     CurPlayerSpriteIndex = spriteID - 1;
 
     if (CurPlayerAnimInfo[instanceIdx].componentList == nullptr) {
@@ -892,6 +969,15 @@ s32 spr_draw_player_sprite(s32 spriteInstanceID, s32 yaw, s32 alphaIn, PAL_PTR* 
     s32 spriteID;
     s32 instanceIdx = spriteInstanceID & 0xFF;
     s32 animID = CurPlayerAnimInfo[instanceIdx].animID;
+
+    if (gGameStatusPtr != nullptr && gGameStatusPtr->context == CONTEXT_WORLD
+        && PaperBoat_GetLocalCharacterId() == 9) {
+        if (instanceIdx >= ARRAY_COUNT(gLuigiPlayerSpriteInstances)
+            || gLuigiPlayerSpriteInstances[instanceIdx] < 0) {
+            return false;
+        }
+        return spr_draw_npc_sprite(gLuigiPlayerSpriteInstances[instanceIdx], yaw, alphaIn, paletteList, mtx);
+    }
 
     if (animID == ANIM_LIST_END) {
         return false;
