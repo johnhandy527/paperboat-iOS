@@ -35,6 +35,8 @@ void OnlineRoomWindow::DrawElement() {
         ImGui::Text("Members: %u / 2",snapshot.members);
         if(ImGui::Button("Leave room")) PaperBoat::Online::LeaveRoom();
     } else {
+        const bool busy=snapshot.status==PaperBoat::Online::RoomStatus::Requesting||snapshot.status==PaperBoat::Online::RoomStatus::Connecting;
+        ImGui::BeginDisabled(busy);
         ImGui::TextUnformatted("Create a room");
         if(ImGui::Button("Create room",ImVec2(-1,0))) {
             CVarSetString(CVAR_SETTING("Online.ServiceURL"),mServiceURL);
@@ -50,6 +52,7 @@ void OnlineRoomWindow::DrawElement() {
             PaperBoat::Online::SetRoomServiceURL(mServiceURL);
             PaperBoat::Online::JoinRoom(mRoomCode);
         }
+        ImGui::EndDisabled();
     }
     snapshot=PaperBoat::Online::GetRoomSnapshot();
     if(!snapshot.message.empty()) { ImGui::Spacing(); ImGui::TextWrapped("%s",snapshot.message.c_str()); }
