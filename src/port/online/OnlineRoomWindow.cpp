@@ -27,8 +27,8 @@ void OnlineRoomWindow::DrawElement() {
     }
 
     ImGui::TextWrapped(
-        "Create a private room or join a partner over the internet. Both players need the same game build and their "
-        "own local ROM."
+        "Create a private room or join a partner over the internet. Pair one iPad with one PC; both players need a compatible "
+        "game revision and their own local ROM."
     );
     ImGui::Spacing();
     ImGui::TextUnformatted("Room service URL");
@@ -43,12 +43,12 @@ void OnlineRoomWindow::DrawElement() {
         PaperBoat::Online::SetRoomServiceURL(mServiceURL);
     }
     ImGui::SameLine();
-    ImGui::TextDisabled("Use the HTTPS address of your deployed room service.");
+    ImGui::TextDisabled("Use the HTTPS address of your deployed cross-platform room service.");
     ImGui::Separator();
 
     snapshot = PaperBoat::Online::GetRoomSnapshot();
     if (snapshot.status == PaperBoat::Online::RoomStatus::Searching) {
-        ImGui::TextWrapped("Searching for another player with a compatible game build...");
+        ImGui::TextWrapped("Searching for a compatible PC or iPad player...");
         if (ImGui::Button("Cancel matchmaking", ImVec2(-1, 0))) {
             PaperBoat::Online::CancelMatch();
         }
