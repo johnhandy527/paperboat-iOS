@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - feature/online-room-service-relay
+      - feature/four-player-room-capacity
     paths:
       - "services/roomd/**"
       - ".github/workflows/room-service.yml"
