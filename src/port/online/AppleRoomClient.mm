@@ -140,8 +140,14 @@ void AcceptRoomResponse(NSDictionary* body) {
     std::string token=ToString(body[@"token"]);
     std::string role=ToString(body[@"role"]);
     std::string relay=ToString(body[@"relay_url"]);
-    if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()){SetError("Invalid room service response");return;}
-    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
+    NSNumber* playerIndexValue=body[@"player_index"];
+    if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()
+       ||![playerIndexValue isKindOfClass:[NSNumber class]]||playerIndexValue.unsignedIntValue>=4
+       ||(playerIndexValue.unsignedIntValue==0&&role!="host")
+       ||(playerIndexValue.unsignedIntValue>0&&role!="guest")) {
+        SetError("Invalid room service response");return;
+    }
+    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.playerIndex=playerIndexValue.unsignedIntValue;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
     ConnectRelay(relay,token);
 }
 void PollMatchmaking() {
