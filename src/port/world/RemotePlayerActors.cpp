@@ -15,12 +15,12 @@ void ResetRemotePlayerActors() {
 
 bool ApplyRemoteCharacterSelection(const Online::CharacterSelectionMessage& selection) {
     if (selection.playerIndex >= gRemoteActors.size()
-        || selection.characterId >= static_cast<std::uint8_t>(CharacterId::Count)) return false;
+        || selection.characterId >= static_cast<std::uint8_t>(Characters::CharacterId::Count)) return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     auto& actor = gRemoteActors[selection.playerIndex];
     if (actor.active && selection.effectiveTick < actor.selectionTick) return false;
     actor.active = true;
-    actor.character = static_cast<CharacterId>(selection.characterId);
+    actor.character = static_cast<Characters::CharacterId>(selection.characterId);
     actor.selectionTick = selection.effectiveTick;
     return true;
 }
