@@ -1,0 +1,46 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestCreateJoinAndAuthenticateRelay(t *testing.T) {
+	s:=NewRoomServer();h:=s.Handler()
+	create:=httptest.NewRequest(http.MethodPost,"/v1/rooms",bytes.NewBufferString(`{"client_build":"test"}`))
+	create.Header.Set("Content-Type","application/json")
+	created:=httptest.NewRecorder();h.ServeHTTP(created,create)
+	if created.Code!=http.StatusCreated{t.Fatalf("create status=%d body=%s",created.Code,created.Body.String())}
+	var host roomResponse;if err:=json.Unmarshal(created.Body.Bytes(),&host);err!=nil{t.Fatal(err)}
+	if len(host.RoomCode)!=8||host.Token==""||host.Role!=RoleHost{t.Fatalf("bad host response: %+v",host)}
+	join:=httptest.NewRequest(http.MethodPost,"/v1/rooms/"+host.RoomCode+"/join",nil)
+	joined:=httptest.NewRecorder();h.ServeHTTP(joined,join)
+	if joined.Code!=http.StatusCreated{t.Fatalf("join status=%d body=%s",joined.Code,joined.Body.String())}
+	var guest roomResponse;if err:=json.Unmarshal(joined.Body.Bytes(),&guest);err!=nil{t.Fatal(err)}
+	if guest.Role!=RoleGuest||guest.SessionID!=host.SessionID||guest.SenderID==host.SenderID||guest.Token==host.Token{t.Fatalf("bad guest response: %+v",guest)}
+	req:=httptest.NewRequest(http.MethodGet,"/v1/relay",nil);req.Header.Set("Authorization","Bearer "+guest.Token)
+	cred,ok:=s.authenticate(req);if !ok||cred.peer.role!=RoleGuest{t.Fatal("guest credential did not authenticate")}
+}
+func TestRoomRejectsThirdPlayerAndUnknownCode(t *testing.T){
+	s:=NewRoomServer();h:=s.Handler()
+	create:=httptest.NewRecorder();h.ServeHTTP(create,httptest.NewRequest(http.MethodPost,"/v1/rooms",nil))
+	var host roomResponse;_ = json.Unmarshal(create.Body.Bytes(),&host)
+	join:=func(code string)*httptest.ResponseRecorder{w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest(http.MethodPost,"/v1/rooms/"+code+"/join",nil));return w}
+	if got:=join("NOTACODE");got.Code!=http.StatusNotFound{t.Fatalf("unknown room status=%d",got.Code)}
+	if got:=join(host.RoomCode);got.Code!=http.StatusCreated{t.Fatalf("second player status=%d",got.Code)}
+	if got:=join(host.RoomCode);got.Code!=http.StatusConflict{t.Fatalf("third player status=%d",got.Code)}
+}
+func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
+	s:=NewRoomServer();rm:=&room{sessionID:[16]byte{1},peers:map[string]*peer{}}
+	p:=&peer{id:[16]byte{2},role:RoleGuest}
+	frame:=encodeServiceFrame(rm.sessionID,p.id,1,3,[]byte("cmd"))
+	if !validClientFrame(rm,p,frame){t.Fatal("valid guest command rejected")}
+	if validClientFrame(rm,p,frame){t.Fatal("duplicate sequence accepted")}
+	wrong:=encodeServiceFrame(rm.sessionID,[16]byte{3},2,3,nil)
+	if validClientFrame(rm,p,wrong){t.Fatal("forged sender accepted")}
+	hostOnly:=encodeServiceFrame(rm.sessionID,p.id,2,4,nil)
+	if validClientFrame(rm,p,hostOnly){t.Fatal("guest checkpoint accepted")}
+}
