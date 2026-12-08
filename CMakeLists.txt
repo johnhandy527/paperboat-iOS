@@ -14,6 +14,8 @@ set(CMAKE_CXX_EXTENSIONS ON)
 
 if(IOS)
     enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 20)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
 endif()
 
 include(cmake/paperboat-cvars.cmake)
