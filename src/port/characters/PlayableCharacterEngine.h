@@ -20,6 +20,9 @@ enum PaperBoatCharacterId {
     PAPERBOAT_CHARACTER_BOWSER = 10,
 };
 
+#define PAPERBOAT_LUIGI_GROUND_SPEED_SCALE 0.98f
+#define PAPERBOAT_LUIGI_JUMP_IMPULSE_SCALE 1.08f
+
 // Selects the local playable character. The value is validated against the
 // shared CharacterId roster and advertised to the connected peer on the next
 // authoritative input tick.
