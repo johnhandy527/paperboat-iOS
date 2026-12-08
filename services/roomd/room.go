@@ -104,6 +104,7 @@ func (s *RoomServer) createRoom(w http.ResponseWriter,r *http.Request) {
 func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 	s.cleanupExpired()
 	code:=normalizeCode(r.PathValue("code"))
+	if !validRoomCode(code) { writeError(w,404,"room_not_found");return }
 	s.mu.Lock()
 	rm:=s.rooms[code]
 	if rm==nil{s.mu.Unlock();writeError(w,404,"room_not_found");return}
@@ -243,6 +244,11 @@ func newRoomCode()(string,error){
 }
 func idString(id [16]byte)string{return hex.EncodeToString(id[:])}
 func normalizeCode(code string)string{return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code),"-",""))}
+func validRoomCode(code string)bool{
+	if len(code)!=8{return false}
+	for _,character:=range code{if !strings.ContainsRune(roomCodeAlphabet,character){return false}}
+	return true
+}
 func makeRoomResponse(r *http.Request,rm *room,p *peer,token string)roomResponse{
 	scheme:="https";if r.TLS==nil&&!strings.EqualFold(r.Header.Get("X-Forwarded-Proto"),"https"){scheme="http"}
 	return roomResponse{RoomCode:rm.code,SessionID:idString(rm.sessionID),SenderID:idString(p.id),Role:p.role,Token:token,RelayURL:scheme+"://"+r.Host+"/v1/relay",ExpiresAt:rm.expiresAt.UTC()}
