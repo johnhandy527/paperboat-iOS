@@ -24,6 +24,8 @@ const std::array<CharacterDefinition, static_cast<std::size_t>(CharacterId::Coun
     { CharacterId::Yoshi, "Yoshi", AbilityId::FlutterJump, 5.8f, 31.0f, 10.0f, 1.10f },
     { CharacterId::Birdo, "Birdo", AbilityId::EggShot, 4.8f, 23.0f, 8.9f, 1.25f },
     { CharacterId::Pauline, "Pauline", AbilityId::SoundWave, 5.0f, 24.0f, 9.1f, 1.45f },
+    { CharacterId::Luigi, "Luigi", AbilityId::GreenMissile, 4.9f, 22.0f, 10.4f, 1.25f },
+    { CharacterId::Bowser, "Bowser", AbilityId::FireBreath, 3.9f, 17.0f, 8.0f, 1.75f },
 } };
 
 const CharacterDefinition* GetCharacterDefinition(CharacterId id) {
@@ -126,6 +128,11 @@ void PlayerController::Tick(const PlayerInput& input, float deltaSeconds) {
             state_.velocityY = std::max(state_.velocityY, definition->jumpVelocity * 0.72f);
         } else if (state_.character == CharacterId::ShyGuy || state_.character == CharacterId::Daisy) {
             state_.velocityX = state_.facing * definition->moveSpeed * 1.35f;
+        } else if (state_.character == CharacterId::Luigi) {
+            state_.velocityY = std::max(state_.velocityY, definition->jumpVelocity * 1.45f);
+            state_.grounded = false;
+        } else if (state_.character == CharacterId::Bowser) {
+            state_.velocityX = state_.facing * definition->moveSpeed * 1.7f;
         }
     }
 
