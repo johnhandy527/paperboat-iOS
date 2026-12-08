@@ -51,7 +51,7 @@ func TestRoomAcceptsFourPlayersAndRejectsFifth(t *testing.T) {
 }
 func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
 	rm:=&room{sessionID:[16]byte{1},peers:map[string]*peer{}}
-	p:=&peer{id:[16]byte{2},role:RoleGuest}
+	p:=&peer{id:[16]byte{2},role:RoleGuest,playerIndex:1}
 	frame:=encodeServiceFrame(rm.sessionID,p.id,1,3,[]byte("cmd"))
 	if !validClientFrame(rm,p,frame){t.Fatal("valid guest command rejected")}
 	if validClientFrame(rm,p,frame){t.Fatal("duplicate sequence accepted")}
@@ -59,10 +59,14 @@ func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
 	if validClientFrame(rm,p,wrong){t.Fatal("forged sender accepted")}
 	hostOnly:=encodeServiceFrame(rm.sessionID,p.id,2,4,nil)
 	if validClientFrame(rm,p,hostOnly){t.Fatal("guest checkpoint accepted")}
-	input:=encodeServiceFrame(rm.sessionID,p.id,3,10,[]byte("input"))
+	input:=encodeServiceFrame(rm.sessionID,p.id,3,10,[]byte{1,0,0,0,0,0,0,0,1})
 	if !validClientFrame(rm,p,input){t.Fatal("authenticated guest gameplay input rejected")}
-	selection:=encodeServiceFrame(rm.sessionID,p.id,4,9,[]byte("selection"))
+	selection:=encodeServiceFrame(rm.sessionID,p.id,4,9,[]byte{1,9,0,0,0,1})
 	if !validClientFrame(rm,p,selection){t.Fatal("authenticated guest character selection rejected")}
+	spoofedInput:=encodeServiceFrame(rm.sessionID,p.id,5,10,[]byte{0,0,0,0,0,0,0,0,2})
+	if validClientFrame(rm,p,spoofedInput){t.Fatal("guest input spoofing the host player slot accepted")}
+	spoofedSelection:=encodeServiceFrame(rm.sessionID,p.id,6,9,[]byte{0,0,0,0,0,3})
+	if validClientFrame(rm,p,spoofedSelection){t.Fatal("guest character selection spoofing the host slot accepted")}
 }
 
 func TestLeaveRevokesCredentialAndHostClosesRoom(t *testing.T) {
