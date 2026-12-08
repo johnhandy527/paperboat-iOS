@@ -249,14 +249,10 @@ namespace {
             writer.U8(active ? 1 : 0);
             writer.U8(active ? static_cast<std::uint8_t>(actor.character) : 0);
             writer.U32(active ? actor.selectionTick : 0);
-            const bool hasInput = active && actor.hasInput;
+            const auto& latestInput = actor.inputHistory[actor.inputTick % World::RemotePlayerActor::InputHistorySize];
+            const bool hasInput = active && actor.hasInput && latestInput.tick == actor.inputTick;
             writer.U8(hasInput ? 1 : 0);
-            const PlayerInputMessage* input = nullptr;
-            if (hasInput) {
-                const auto& candidate = actor.inputHistory[actor.inputTick % World::RemotePlayerActor::InputHistorySize];
-                if (candidate.tick == actor.inputTick)
-                    input = &candidate;
-            }
+            const PlayerInputMessage* input = hasInput ? &latestInput : nullptr;
             writer.U32(input != nullptr ? input->tick : 0);
             writer.U16(input != nullptr ? input->buttons : 0);
             writer.U8(input != nullptr ? static_cast<std::uint8_t>(input->stickX) : 0);
