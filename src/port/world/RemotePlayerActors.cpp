@@ -96,4 +96,12 @@ int PaperBoat_ConsumeRemotePlayerInput(
     *y = input.stickY;
     return 1;
 }
+void PaperBoat_SendLocalPlayerInput(
+    std::uint32_t tick, std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY
+) {
+    const auto room = PaperBoat::Online::GetRoomSnapshot();
+    if (room.status != PaperBoat::Online::RoomStatus::Connected)
+        return;
+    PaperBoat::Online::SendPlayerInput(buttons, stickX, stickY, tick);
+}
 }
