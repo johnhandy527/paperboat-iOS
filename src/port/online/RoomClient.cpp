@@ -29,6 +29,12 @@ bool SendCharacterSelection(std::uint8_t, std::uint32_t) {
 bool SendPlayerInput(std::uint16_t, std::int8_t, std::int8_t, std::uint32_t) {
     return false;
 }
+bool SendGameCheckpoint(const GameCheckpoint&) {
+    return false;
+}
+bool SendAuthoritativePlayerInput(std::uint8_t, std::uint16_t, std::int8_t, std::int8_t, std::uint32_t) {
+    return false;
+}
 
 RoomSnapshot GetRoomSnapshot() {
     RoomSnapshot snapshot;
