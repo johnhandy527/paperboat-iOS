@@ -1,4 +1,5 @@
 #include "CoopProtocol.hpp"
+#include "HostTickCoordinator.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -116,6 +117,44 @@ int main() {
     ok &= Check(EncodeEnvelope(gameplay, frame), "player input envelope type is accepted");
     gameplay.type = MessageType::CharacterSelection;
     ok &= Check(EncodeEnvelope(gameplay, frame), "character selection envelope type is accepted");
+
+
+    GameCheckpoint checkpoint;
+    checkpoint.simulationTick = 0x0102030405060708ULL;
+    checkpoint.sceneId = 0x10203040;
+    checkpoint.stateHash[0] = 0xA5;
+    checkpoint.stateBytes = {0x10, 0x20, 0x30};
+    std::vector<std::uint8_t> checkpointPayload;
+    ok &= Check(EncodeGameCheckpoint(checkpoint, checkpointPayload), "checkpoint encodes");
+    GameCheckpoint decodedCheckpoint;
+    ok &= Check(DecodeGameCheckpoint(checkpointPayload, decodedCheckpoint), "checkpoint decodes");
+    ok &= Check(decodedCheckpoint.simulationTick == checkpoint.simulationTick
+                && decodedCheckpoint.sceneId == checkpoint.sceneId
+                && decodedCheckpoint.stateHash == checkpoint.stateHash
+                && decodedCheckpoint.stateBytes == checkpoint.stateBytes, "checkpoint round trip preserves state metadata and bytes");
+    auto malformedCheckpoint = checkpointPayload;
+    malformedCheckpoint[2] = 1;
+    ok &= Check(!DecodeGameCheckpoint(malformedCheckpoint, decodedCheckpoint), "reserved checkpoint flags are rejected");
+    malformedCheckpoint = checkpointPayload;
+    malformedCheckpoint.pop_back();
+    ok &= Check(!DecodeGameCheckpoint(malformedCheckpoint, decodedCheckpoint), "truncated checkpoint is rejected");
+    GameCheckpoint noDigest = checkpoint;
+    noDigest.stateHash.fill(0);
+    ok &= Check(!EncodeGameCheckpoint(noDigest, checkpointPayload), "checkpoint without a digest is rejected");
+
+    HostTickCoordinator authority(100);
+    PlayerInputMessage futureInput {1, 0x0003, -12, 34, 102};
+    ok &= Check(authority.SubmitInput(1, futureInput), "authenticated player input within future window is accepted");
+    ok &= Check(!authority.SubmitInput(2, futureInput), "input cannot claim another authenticated player slot");
+    ok &= Check(!authority.SubmitInput(1, futureInput), "duplicate input for a tick is rejected");
+    ok &= Check(!authority.SubmitInput(1, {1, 0, 0, 0, 100}), "stale input is rejected");
+    ok &= Check(!authority.SubmitInput(1, {1, 0, 0, 0, 221}), "input beyond future window is rejected");
+    auto tick101 = authority.AdvanceTick();
+    ok &= Check(authority.CurrentTick() == 101 && !tick101[1].has_value(), "host advances exactly one authoritative tick");
+    auto tick102 = authority.AdvanceTick();
+    ok &= Check(authority.CurrentTick() == 102 && tick102[1].has_value()
+                && tick102[1]->buttons == futureInput.buttons, "input is emitted only on its assigned authoritative tick");
+    ok &= Check(!authority.SubmitInput(1, futureInput), "input for an already simulated tick is rejected");
 
     return ok ? 0 : 1;
 }
