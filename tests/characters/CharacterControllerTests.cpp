@@ -15,7 +15,7 @@ bool Check(bool condition, const char* message) {
 int main() {
     bool ok = true;
     const auto& roster = GetCharacterRoster();
-    ok &= Check(roster.size() == 9, "roster includes Mario, Peach and seven additions");
+    ok &= Check(roster.size() == 11, "roster includes Mario, Peach and nine additions");
 
     CharacterSelection selection;
     ok &= Check(selection.Select(0, CharacterId::ShyGuy), "valid player can select Shy Guy");
@@ -43,6 +43,17 @@ int main() {
 
     PlayerController birdo(CharacterId::Birdo);
     ok &= Check(birdo.GetAbility() == AbilityId::EggShot, "Birdo receives egg shot ability");
+
+    PlayerController luigi(CharacterId::Luigi);
+    ok &= Check(luigi.GetAbility() == AbilityId::GreenMissile, "Luigi receives Green Missile ability");
+    luigi.Tick({static_cast<std::uint16_t>(InputAbility)}, 1.0f / SimulationHz);
+    ok &= Check(!luigi.GetState().grounded && luigi.GetState().velocityY > 0.0f,
+                "Luigi ability launches him into a high jump");
+
+    PlayerController bowser(CharacterId::Bowser);
+    ok &= Check(bowser.GetAbility() == AbilityId::FireBreath, "Bowser receives Fire Breath ability");
+    bowser.Tick({static_cast<std::uint16_t>(InputRight | InputAbility)}, 1.0f / SimulationHz);
+    ok &= Check(bowser.GetState().velocityX > 0.0f, "Bowser ability charges forward");
 
     return ok ? 0 : 1;
 }
