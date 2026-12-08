@@ -7,6 +7,12 @@ void SetRoomServiceURL(const std::string& url) {
     (void) url;
 }
 
+void FindMatch() {
+}
+
+void CancelMatch() {
+}
+
 void CreateRoom() {
 }
 
