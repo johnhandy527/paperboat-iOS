@@ -34,7 +34,7 @@ func TestRoomRejectsThirdPlayerAndUnknownCode(t *testing.T){
 	if got:=join(host.RoomCode);got.Code!=http.StatusConflict{t.Fatalf("third player status=%d",got.Code)}
 }
 func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
-	s:=NewRoomServer();rm:=&room{sessionID:[16]byte{1},peers:map[string]*peer{}}
+	rm:=&room{sessionID:[16]byte{1},peers:map[string]*peer{}}
 	p:=&peer{id:[16]byte{2},role:RoleGuest}
 	frame:=encodeServiceFrame(rm.sessionID,p.id,1,3,[]byte("cmd"))
 	if !validClientFrame(rm,p,frame){t.Fatal("valid guest command rejected")}
