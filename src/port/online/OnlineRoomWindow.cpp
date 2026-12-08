@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <imgui.h>
 #include <libultraship/bridge/consolevariablebridge.h>
+#include <ship/Context.h>
+#include <ship/window/Window.h>
 
 #include "port/ui/cvar_prefixes.h"
 
@@ -35,7 +37,7 @@ void OnlineRoomWindow::DrawElement() {
 
     if (ImGui::Button("Save service URL")) {
         CVarSetString(CVAR_SETTING("Online.ServiceURL"), mServiceURL);
-        CVarSave();
+        Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
         PaperBoat::Online::SetRoomServiceURL(mServiceURL);
     }
     ImGui::SameLine();
