@@ -5,7 +5,14 @@
 
 namespace PaperBoat::Online {
 
-enum class RoomStatus { Idle, Requesting, Connecting, Connected, Disconnected, Error };
+enum class RoomStatus {
+    Idle,
+    Requesting,
+    Connecting,
+    Connected,
+    Disconnected,
+    Error
+};
 
 struct RoomSnapshot {
     RoomStatus status = RoomStatus::Idle;
