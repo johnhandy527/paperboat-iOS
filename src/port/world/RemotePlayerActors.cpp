@@ -44,7 +44,7 @@ bool GetRemotePlayerActor(std::uint8_t playerIndex, RemotePlayerActor& output) {
     return output.active;
 }
 
-bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, PlayerInput& output) {
+bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, Online::PlayerInputMessage& output) {
     if (playerIndex >= gRemoteActors.size()) return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     const auto& actor = gRemoteActors[playerIndex];
@@ -73,7 +73,7 @@ int PaperBoat_GetRemotePlayerCharacter(std::uint8_t slot, std::uint8_t* characte
 int PaperBoat_ConsumeRemotePlayerInput(std::uint8_t slot, std::uint32_t tick, std::uint16_t* buttons,
                                        std::int8_t* x, std::int8_t* y) {
     if (buttons == nullptr || x == nullptr || y == nullptr) return 0;
-    PaperBoat::Characters::PlayerInput input;
+    PaperBoat::Online::PlayerInputMessage input;
     if (!PaperBoat::World::ConsumeRemotePlayerInput(slot, tick, input)) return 0;
     *buttons = input.buttons; *x = input.stickX; *y = input.stickY;
     return 1;
