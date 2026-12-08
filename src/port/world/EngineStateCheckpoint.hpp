@@ -4,9 +4,12 @@
 
 namespace PaperBoat::Online {
 
-// Captures a canonical, pointer-free snapshot of the live engine's current
-// gameplay state. The snapshot schema intentionally lists fields; it never
-// serializes native structs, padding, pointers, or platform-dependent layouts.
+// Captures a canonical, pointer-free snapshot of the live engine's player and
+// session core: map identity, game mode/RNG/input, Mario movement/action state,
+// and player progression/inventory. NPCs, entities, map flags, event scripts,
+// battle actors, and camera/renderer state are intentionally not claimed as
+// covered yet. Fields are listed explicitly; native structs/pointers/padding
+// are never serialized.
 bool CaptureEngineStateCheckpoint(std::uint32_t simulationTick, GameCheckpoint& checkpoint);
 bool ValidateEngineStateCheckpoint(const GameCheckpoint& checkpoint);
 
