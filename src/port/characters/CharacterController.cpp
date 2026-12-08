@@ -5,26 +5,26 @@
 
 namespace PaperBoat::Characters {
 namespace {
-constexpr float Gravity = 24.0f;
-constexpr float GroundFriction = 18.0f;
-constexpr float AbilityDuration = 0.18f;
-constexpr float MaxDeltaSeconds = 1.0f / 15.0f;
-constexpr std::uint16_t Has(std::uint16_t buttons, InputButton button) {
-    return buttons & static_cast<std::uint16_t>(button);
-}
+    constexpr float Gravity = 24.0f;
+    constexpr float GroundFriction = 18.0f;
+    constexpr float AbilityDuration = 0.18f;
+    constexpr float MaxDeltaSeconds = 1.0f / 15.0f;
+    constexpr std::uint16_t Has(std::uint16_t buttons, InputButton button) {
+        return buttons & static_cast<std::uint16_t>(button);
+    }
 }
 
-const std::array<CharacterDefinition, static_cast<std::size_t>(CharacterId::Count)> Roster {{
-    {CharacterId::Mario,   "Mario",   AbilityId::Fireball,       5.0f, 24.0f, 9.0f, 1.00f},
-    {CharacterId::Peach,   "Peach",   AbilityId::HeartBloom,     4.7f, 22.0f, 9.4f, 1.40f},
-    {CharacterId::ShyGuy,  "Shy Guy", AbilityId::ItemSwipe,      5.4f, 29.0f, 8.8f, 1.20f},
-    {CharacterId::Daisy,   "Daisy",   AbilityId::FlowerBurst,    5.2f, 27.0f, 9.2f, 1.35f},
-    {CharacterId::Wario,   "Wario",   AbilityId::ShoulderCharge, 4.2f, 18.0f, 8.2f, 1.60f},
-    {CharacterId::Waluigi, "Waluigi", AbilityId::Feint,          5.1f, 25.0f, 9.8f, 1.30f},
-    {CharacterId::Yoshi,   "Yoshi",   AbilityId::FlutterJump,    5.8f, 31.0f, 10.0f, 1.10f},
-    {CharacterId::Birdo,   "Birdo",   AbilityId::EggShot,        4.8f, 23.0f, 8.9f, 1.25f},
-    {CharacterId::Pauline, "Pauline", AbilityId::SoundWave,      5.0f, 24.0f, 9.1f, 1.45f},
-}};
+const std::array<CharacterDefinition, static_cast<std::size_t>(CharacterId::Count)> Roster { {
+    { CharacterId::Mario, "Mario", AbilityId::Fireball, 5.0f, 24.0f, 9.0f, 1.00f },
+    { CharacterId::Peach, "Peach", AbilityId::HeartBloom, 4.7f, 22.0f, 9.4f, 1.40f },
+    { CharacterId::ShyGuy, "Shy Guy", AbilityId::ItemSwipe, 5.4f, 29.0f, 8.8f, 1.20f },
+    { CharacterId::Daisy, "Daisy", AbilityId::FlowerBurst, 5.2f, 27.0f, 9.2f, 1.35f },
+    { CharacterId::Wario, "Wario", AbilityId::ShoulderCharge, 4.2f, 18.0f, 8.2f, 1.60f },
+    { CharacterId::Waluigi, "Waluigi", AbilityId::Feint, 5.1f, 25.0f, 9.8f, 1.30f },
+    { CharacterId::Yoshi, "Yoshi", AbilityId::FlutterJump, 5.8f, 31.0f, 10.0f, 1.10f },
+    { CharacterId::Birdo, "Birdo", AbilityId::EggShot, 4.8f, 23.0f, 8.9f, 1.25f },
+    { CharacterId::Pauline, "Pauline", AbilityId::SoundWave, 5.0f, 24.0f, 9.1f, 1.45f },
+} };
 
 const CharacterDefinition* GetCharacterDefinition(CharacterId id) {
     const auto index = static_cast<std::size_t>(id);
