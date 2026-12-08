@@ -168,7 +168,11 @@ void PaperboatMenu::AddMenuOnline() {
     WidgetPath path = { "Online", "Rooms", SECTION_COLUMN_1 };
     AddSidebarEntry("Online", path.sidebarName, 1);
     AddWidget(path, "Open Online Room", WIDGET_BUTTON)
-        .Callback([](WidgetInfo&) { if (mOnlineRoomWindow) mOnlineRoomWindow->Show(); })
+        .Callback([](WidgetInfo&) {
+            if (mOnlineRoomWindow) {
+                mOnlineRoomWindow->Show();
+            }
+        })
         .Options(ButtonOptions().Tooltip("Create or join a two-player internet room."));
 }
 
