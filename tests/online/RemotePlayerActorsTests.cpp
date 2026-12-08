@@ -1,4 +1,5 @@
 #include "port/world/RemotePlayerActors.hpp"
+#include "port/characters/PlayableCharacterEngine.h"
 
 #include <cstdint>
 #include <iostream>
@@ -6,6 +7,21 @@
 int main() {
     using namespace PaperBoat;
     World::ResetRemotePlayerActors();
+
+    if (!PaperBoat_SetLocalCharacterId(static_cast<std::uint8_t>(Characters::CharacterId::Luigi))
+        || PaperBoat_GetLocalCharacterId() != static_cast<std::uint8_t>(Characters::CharacterId::Luigi)) {
+        std::cerr << "local playable-character selection was not retained\\n";
+        return 1;
+    }
+    if (PaperBoat_SetLocalCharacterId(0xFF)
+        || PaperBoat_GetLocalCharacterId() != static_cast<std::uint8_t>(Characters::CharacterId::Luigi)) {
+        std::cerr << "invalid local character selection was accepted\\n";
+        return 1;
+    }
+    if (!PaperBoat_SetLocalCharacterId(static_cast<std::uint8_t>(Characters::CharacterId::Mario))) {
+        std::cerr << "could not restore default local character\\n";
+        return 1;
+    }
 
     if (!World::ApplyRemoteCharacterSelection({1, static_cast<std::uint8_t>(Characters::CharacterId::Yoshi), 10})) {
         std::cerr << "remote character selection rejected\n";
