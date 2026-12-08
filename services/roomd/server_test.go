@@ -29,7 +29,7 @@ func TestRoomRejectsThirdPlayerAndUnknownCode(t *testing.T){
 	create:=httptest.NewRecorder();h.ServeHTTP(create,httptest.NewRequest(http.MethodPost,"/v1/rooms",nil))
 	var host roomResponse;_ = json.Unmarshal(create.Body.Bytes(),&host)
 	join:=func(code string)*httptest.ResponseRecorder{w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest(http.MethodPost,"/v1/rooms/"+code+"/join",nil));return w}
-	if got:=join("NOTACODE");got.Code!=http.StatusNotFound{t.Fatalf("unknown room status=%d",got.Code)}
+	if got:=join("22222222");got.Code!=http.StatusNotFound{t.Fatalf("unknown room status=%d",got.Code)}
 	if got:=join(host.RoomCode);got.Code!=http.StatusCreated{t.Fatalf("second player status=%d",got.Code)}
 	if got:=join(host.RoomCode);got.Code!=http.StatusConflict{t.Fatalf("third player status=%d",got.Code)}
 }
