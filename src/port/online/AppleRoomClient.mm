@@ -13,6 +13,7 @@ namespace {
 std::mutex gMutex;
 RoomSnapshot gSnapshot;
 std::string gToken;
+std::string gMatchToken;
 std::string gSessionHex;
 std::string gSenderHex;
 NSURLSession* gSession = nil;
@@ -124,6 +125,33 @@ void ConnectRelay(const std::string& relayURL,const std::string& token) {
         ReceiveNext(task);
     }];
 }
+void AcceptRoomResponse(NSDictionary* body) {
+    std::string roomCode=ToString(body[@"room_code"]);
+    std::string session=ToString(body[@"session_id"]);
+    std::string sender=ToString(body[@"sender_id"]);
+    std::string token=ToString(body[@"token"]);
+    std::string role=ToString(body[@"role"]);
+    std::string relay=ToString(body[@"relay_url"]);
+    if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()){SetError("Invalid room service response");return;}
+    {std::lock_guard<std::mutex> lock(gMutex);gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.members=1;gSnapshot.status=RoomStatus::Connecting;}
+    ConnectRelay(relay,token);
+}
+void PollMatchmaking() {
+    std::string token,base;{std::lock_guard<std::mutex> lock(gMutex);token=gMatchToken;base=gSnapshot.serviceUrl;if(token.empty()||gSnapshot.status!=RoomStatus::Searching)return;}
+    while(!base.empty()&&base.back()=='/')base.pop_back();
+    NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/status")];if(url==nil){SetError("Invalid matchmaking URL");return;}
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"GET";[request setValue:[@"Bearer " stringByAppendingString:ToNSString(token)] forHTTPHeaderField:@"Authorization"];
+    [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
+        if(error!=nil){SetError("Matchmaking status request failed");return;}
+        NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if([(NSHTTPURLResponse*)response statusCode]!=200||![body isKindOfClass:[NSDictionary class]]){SetError("Matchmaking ticket expired");return;}
+        NSString* status=body[@"status"];
+        if([status isEqualToString:@"matched"]){NSDictionary* room=body[@"room"];if(![room isKindOfClass:[NSDictionary class]]){SetError("Invalid matchmaking response");return;}{std::lock_guard<std::mutex> lock(gMutex);gMatchToken.clear();}AcceptRoomResponse(room);return;}
+        if(![status isEqualToString:@"searching"]){SetError("Unexpected matchmaking status");return;}
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{PollMatchmaking();});
+    }] resume];
+}
+
 void PerformRoomRequest(bool join,const std::string& code) {
     std::string base;
     {
@@ -150,19 +178,7 @@ void PerformRoomRequest(bool join,const std::string& code) {
             SetError(codeText==nil?std::string("Room request rejected"):ToString(codeText));
             return;
         }
-        std::string roomCode=ToString(body[@"room_code"]);
-        std::string session=ToString(body[@"session_id"]);
-        std::string sender=ToString(body[@"sender_id"]);
-        std::string token=ToString(body[@"token"]);
-        std::string role=ToString(body[@"role"]);
-        std::string relay=ToString(body[@"relay_url"]);
-        if(roomCode.empty()||!IsHexID(session)||!IsHexID(sender)||token.empty()||relay.empty()) {SetError("Invalid room service response");return;}
-        {
-            std::lock_guard<std::mutex> lock(gMutex);
-            gToken=token;gSessionHex=session;gSenderHex=sender;gSequence=1;
-            gSnapshot.roomCode=roomCode;gSnapshot.role=role;gSnapshot.members=1;
-        }
-        ConnectRelay(relay,token);
+        AcceptRoomResponse(body);
     }];
     [task resume];
 }
@@ -170,9 +186,31 @@ void PerformRoomRequest(bool join,const std::string& code) {
 
 void SetRoomServiceURL(const std::string& url) {
     std::lock_guard<std::mutex> lock(gMutex);
-    if(gSnapshot.status==RoomStatus::Connected||gSnapshot.status==RoomStatus::Connecting)return;
+    if(gSnapshot.status==RoomStatus::Connected||gSnapshot.status==RoomStatus::Connecting||gSnapshot.status==RoomStatus::Searching)return;
     gSnapshot.serviceUrl=url;
 }
+void FindMatch() {
+    std::string base;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;gSnapshot.status=RoomStatus::Requesting;gSnapshot.message="Finding a compatible player";}
+    if(base.empty()){SetError("Set the room service URL first");return;}while(!base.empty()&&base.back()=='/')base.pop_back();
+    NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/queue")];if(url==nil){SetError("Invalid matchmaking URL");return;}
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"client_build":@"PaperBoat-iOS"} options:0 error:nil];[request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
+        if(error!=nil){SetError("Could not enter matchmaking queue");return;}
+        NSDictionary* body=data==nil?nil:[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];NSInteger code=[(NSHTTPURLResponse*)response statusCode];
+        if((code!=200&&code!=202)||![body isKindOfClass:[NSDictionary class]]){SetError("Matchmaking request rejected");return;}
+        NSString* status=body[@"status"];if([status isEqualToString:@"matched"]){AcceptRoomResponse(body[@"room"]);return;}
+        std::string ticket=ToString(body[@"ticket"]);if(ticket.empty()){SetError("Matchmaking did not return a ticket");return;}
+        {std::lock_guard<std::mutex> lock(gMutex);gMatchToken=ticket;gSnapshot.status=RoomStatus::Searching;gSnapshot.message="Searching for a compatible player";}
+        PollMatchmaking();
+    }] resume];
+}
+void CancelMatch() {
+    std::string base,token;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;token=gMatchToken;gMatchToken.clear();gSnapshot.status=RoomStatus::Idle;gSnapshot.message="Matchmaking cancelled";}
+    if(base.empty()||token.empty())return;while(!base.empty()&&base.back()=='/')base.pop_back();
+    NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/cancel")];if(url==nil)return;
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";[request setValue:[@"Bearer " stringByAppendingString:ToNSString(token)] forHTTPHeaderField:@"Authorization"];[[gSession dataTaskWithRequest:request] resume];
+}
+
 void CreateRoom(){PerformRoomRequest(false,{});}
 void JoinRoom(const std::string& code) {
     std::string normalized = code;
@@ -191,7 +229,7 @@ void LeaveRoom(){
     NSURLSessionWebSocketTask* socket=nil;
     {
         std::lock_guard<std::mutex> lock(gMutex);
-        base=gSnapshot.serviceUrl;code=gSnapshot.roomCode;token=gToken;socket=gSocket;
+        base=gSnapshot.serviceUrl;code=gSnapshot.roomCode;token=gToken;socket=gSocket;gMatchToken.clear();
         gSocket=nil;gToken.clear();gSessionHex.clear();gSenderHex.clear();
         gSnapshot.status=RoomStatus::Idle;gSnapshot.roomCode.clear();gSnapshot.role.clear();gSnapshot.members=0;gSnapshot.message="Left room";
     }
