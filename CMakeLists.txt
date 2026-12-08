@@ -766,3 +766,19 @@ if(CMAKE_SYSTEM_NAME MATCHES "Darwin")
 endif()
 
 message(STATUS "Configuring ${PROJECT_NAME} v${PROJECT_VERSION}")
+
+
+################################################################################
+# Online co-op protocol tests (built explicitly by CI; not part of game bundles)
+################################################################################
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(PaperboatOnlineProtocolTests EXCLUDE_FROM_ALL
+        tests/online/CoopProtocolTests.cpp
+        src/port/online/CoopProtocol.cpp
+    )
+    target_include_directories(PaperboatOnlineProtocolTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/port/online
+    )
+    add_test(NAME OnlineProtocol COMMAND PaperboatOnlineProtocolTests)
+endif()

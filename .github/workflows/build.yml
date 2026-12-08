@@ -285,6 +285,8 @@ jobs:
           # --target Paperboat skips the dependencies' own side targets.
           cmake --build build-ios --config Release --target Paperboat -- \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          cmake --build build-ios --config Release --target PaperboatOnlineProtocolTests --parallel
+          ctest --test-dir build-ios -C Release --output-on-failure
 
       - name: Create package
         run: |
