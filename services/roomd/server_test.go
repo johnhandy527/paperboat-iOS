@@ -90,27 +90,112 @@ func TestLeaveRequiresMatchingRoomCode(t *testing.T) {
     if _, ok := s.authenticate(auth); !ok { t.Fatal("wrong room code revoked valid token") }
 }
 
-func TestMatchmakingPairsCompatiblePlayersAndAuthenticatesTickets(t *testing.T) {
-    s:=NewRoomServer();h:=s.Handler()
-    queue:=func(build string)*httptest.ResponseRecorder { body,_:=json.Marshal(map[string]string{"client_build":build});req:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewReader(body));w:=httptest.NewRecorder();h.ServeHTTP(w,req);return w }
-    first:=queue("ios-build-1");if first.Code!=http.StatusAccepted {t.Fatalf("first queue status=%d body=%s",first.Code,first.Body.String())}
-    var waiting struct { Status string `json:"status"`; Ticket string `json:"ticket"` };if err:=json.Unmarshal(first.Body.Bytes(),&waiting);err!=nil {t.Fatal(err)}
-    if waiting.Status!="searching"||waiting.Ticket=="" {t.Fatalf("bad waiting response: %+v",waiting)}
-    second:=queue("ios-build-2");if second.Code!=http.StatusAccepted {t.Fatalf("incompatible build status=%d",second.Code)}
-    match:=queue("ios-build-1");if match.Code!=http.StatusOK {t.Fatalf("match status=%d body=%s",match.Code,match.Body.String())}
-    var guestResult struct {Status string `json:"status"`;Room roomResponse `json:"room"`};if err:=json.Unmarshal(match.Body.Bytes(),&guestResult);err!=nil {t.Fatal(err)}
-    if guestResult.Status!="matched"||guestResult.Room.Role!=RoleGuest||guestResult.Room.Token=="" {t.Fatalf("bad guest match: %+v",guestResult)}
-    status:=httptest.NewRequest(http.MethodGet,"/v1/matchmaking/status",nil);status.Header.Set("Authorization","Bearer "+waiting.Ticket);statusResponse:=httptest.NewRecorder();h.ServeHTTP(statusResponse,status)
-    var hostResult struct {Status string `json:"status"`;Room roomResponse `json:"room"`};if err:=json.Unmarshal(statusResponse.Body.Bytes(),&hostResult);err!=nil {t.Fatal(err)}
-    if statusResponse.Code!=http.StatusOK||hostResult.Status!="matched"||hostResult.Room.Role!=RoleHost {t.Fatalf("host match not returned: %d %+v",statusResponse.Code,hostResult)}
-    if hostResult.Room.SessionID!=guestResult.Room.SessionID||hostResult.Room.SenderID==guestResult.Room.SenderID {t.Fatal("match did not create shared session with distinct peers")}
+func TestMatchmakingPairsOnlyCompatibleIOSAndDesktopPlayers(t *testing.T) {
+	s := NewRoomServer()
+	h := s.Handler()
+	queue := func(platform, compatibilityID, build string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{
+			"platform": platform, "compatibility_id": compatibilityID, "client_build": build,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/v1/matchmaking/queue", bytes.NewReader(body))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+
+	ios := queue("ios", "paperboat-pm64-pbmc1", "ios-1.2.0-abc")
+	if ios.Code != http.StatusAccepted {
+		t.Fatalf("iOS queue status=%d body=%s", ios.Code, ios.Body.String())
+	}
+	var waiting struct {
+		Status string `json:"status"`
+		Ticket string `json:"ticket"`
+	}
+	if err := json.Unmarshal(ios.Body.Bytes(), &waiting); err != nil {
+		t.Fatal(err)
+	}
+	if waiting.Status != "searching" || waiting.Ticket == "" {
+		t.Fatalf("bad waiting response: %+v", waiting)
+	}
+
+	// A second iPad must not consume the iPad's cross-platform queue ticket.
+	secondIOS := queue("ios", "paperboat-pm64-pbmc1", "ios-1.2.0-def")
+	if secondIOS.Code != http.StatusAccepted {
+		t.Fatalf("same-platform queue status=%d", secondIOS.Code)
+	}
+	// A desktop build may have a different commit/build string, but must share
+	// the gameplay/protocol compatibility identifier.
+	desktop := queue("windows", "paperboat-pm64-pbmc1", "windows-1.2.0-xyz")
+	if desktop.Code != http.StatusOK {
+		t.Fatalf("cross-platform match status=%d body=%s", desktop.Code, desktop.Body.String())
+	}
+	var desktopResult struct {
+		Status string `json:"status"`
+		Room roomResponse `json:"room"`
+	}
+	if err := json.Unmarshal(desktop.Body.Bytes(), &desktopResult); err != nil {
+		t.Fatal(err)
+	}
+	if desktopResult.Status != "matched" || desktopResult.Room.Role != RoleHost {
+		t.Fatalf("desktop should be authoritative host: %+v", desktopResult)
+	}
+
+	status := httptest.NewRequest(http.MethodGet, "/v1/matchmaking/status", nil)
+	status.Header.Set("Authorization", "Bearer "+waiting.Ticket)
+	statusResponse := httptest.NewRecorder()
+	h.ServeHTTP(statusResponse, status)
+	var iosResult struct {
+		Status string `json:"status"`
+		Room roomResponse `json:"room"`
+	}
+	if err := json.Unmarshal(statusResponse.Body.Bytes(), &iosResult); err != nil {
+		t.Fatal(err)
+	}
+	if statusResponse.Code != http.StatusOK || iosResult.Status != "matched" || iosResult.Room.Role != RoleGuest {
+		t.Fatalf("iOS ticket did not return guest credentials: %d %+v", statusResponse.Code, iosResult)
+	}
+	if iosResult.Room.SessionID != desktopResult.Room.SessionID || iosResult.Room.SenderID == desktopResult.Room.SenderID {
+		t.Fatal("cross-platform match did not create a shared session with distinct peers")
+	}
+
+	// The remaining waiting iPad is paired only with a desktop build using
+	// the same compatibility ID, not with a different game/protocol revision.
+	incompatible := queue("linux", "paperboat-pm64-pbmc2", "linux-1.2.0")
+	if incompatible.Code != http.StatusAccepted {
+		t.Fatalf("incompatible protocol should wait, got %d", incompatible.Code)
+	}
 }
+
+func TestMatchmakingRejectsSamePlatformAndUnsupportedPlatform(t *testing.T) {
+	s := NewRoomServer()
+	h := s.Handler()
+	queue := func(platform string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{
+			"platform": platform, "compatibility_id": "paperboat-pm64-pbmc1", "client_build": "test-build",
+		})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/matchmaking/queue", bytes.NewReader(body)))
+		return w
+	}
+	if got := queue("xbox"); got.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported platform status=%d", got.Code)
+	}
+	first := queue("ios")
+	if first.Code != http.StatusAccepted {
+		t.Fatalf("first iOS status=%d", first.Code)
+	}
+	second := queue("ios")
+	if second.Code != http.StatusAccepted {
+		t.Fatalf("second iOS should remain unmatched status=%d", second.Code)
+	}
+}
+
 
 func TestMatchmakingCancelAndBuildValidation(t *testing.T) {
     s:=NewRoomServer();h:=s.Handler()
-    invalid:=httptest.NewRecorder();h.ServeHTTP(invalid,httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{}`)))
+    invalid:=httptest.NewRecorder();h.ServeHTTP(invalid,httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{"platform":"ios","compatibility_id":"paperboat-pm64-pbmc1","client_build":"test"}`)))
     if invalid.Code!=http.StatusBadRequest {t.Fatalf("invalid build status=%d",invalid.Code)}
-    req:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{"client_build":"test"}`));queued:=httptest.NewRecorder();h.ServeHTTP(queued,req)
+    req:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{"platform":"ios","compatibility_id":"paperboat-pm64-pbmc1","client_build":"test"}`));queued:=httptest.NewRecorder();h.ServeHTTP(queued,req)
     var ticket struct {Ticket string `json:"ticket"`};_ = json.Unmarshal(queued.Body.Bytes(),&ticket)
     cancel:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/cancel",nil);cancel.Header.Set("Authorization","Bearer "+ticket.Ticket);cancelled:=httptest.NewRecorder();h.ServeHTTP(cancelled,cancel)
     if cancelled.Code!=http.StatusOK {t.Fatalf("cancel status=%d",cancelled.Code)}
