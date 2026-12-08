@@ -7,9 +7,28 @@
 #include "port/world/RemotePlayerActors.h"
 
 #include <memory>
+#include <mutex>
+#include <optional>
 
 namespace {
 std::unique_ptr<PaperBoat::Online::HostTickCoordinator> gHostCoordinator;
+std::mutex gPendingMutex;
+std::array<std::optional<PaperBoat::Online::PlayerInputMessage>, PaperBoat::Online::MaxNetworkPlayers> gPendingInputs{};
+}
+
+extern "C" void PaperBoat_QueueHostInput(
+    std::uint8_t playerIndex, std::uint16_t buttons, std::int8_t stickX, std::int8_t stickY
+) {
+    using namespace PaperBoat::Online;
+    const RoomSnapshot room = GetRoomSnapshot();
+    if (room.status != RoomStatus::Connected || room.role != "host"
+        || playerIndex >= MaxNetworkPlayers || playerIndex == room.playerIndex) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(gPendingMutex);
+    // Keep the newest complete controller sample; the host assigns its tick
+    // at the next simulation boundary instead of trusting the guest clock.
+    gPendingInputs[playerIndex] = PlayerInputMessage{playerIndex, buttons, stickX, stickY, 0};
 }
 
 extern "C" void PaperBoat_AdvanceHostTick(
@@ -32,13 +51,29 @@ extern "C" void PaperBoat_AdvanceHostTick(
         static_cast<std::uint8_t>(room.playerIndex), buttons, stickX, stickY, tick
     };
     if (!gHostCoordinator->SubmitInput(static_cast<std::uint8_t>(room.playerIndex), localInput)) {
+        gHostCoordinator.reset();
         return;
     }
 
+    {
+        std::lock_guard<std::mutex> lock(gPendingMutex);
+        for (std::size_t player = 0; player < gPendingInputs.size(); ++player) {
+            if (!gPendingInputs[player].has_value()) continue;
+            PlayerInputMessage remote = *gPendingInputs[player];
+            remote.tick = tick;
+            if (gHostCoordinator->SubmitInput(static_cast<std::uint8_t>(player), remote)) {
+                // The engine's remote-actor input history is tick-indexed. The
+                // coordinator assigns the canonical host tick before insertion.
+                PaperBoat_ApplyRemotePlayerInput(remote.playerIndex, remote.buttons,
+                    remote.stickX, remote.stickY, remote.tick);
+                SendAuthoritativePlayerInput(remote.playerIndex, remote.buttons,
+                    remote.stickX, remote.stickY, remote.tick);
+            }
+            gPendingInputs[player].reset();
+        }
+    }
+
     const auto scheduled = gHostCoordinator->AdvanceTick();
-    // The local input was already sampled by update_input() at this exact
-    // engine boundary. Requiring its scheduled copy proves the coordinator
-    // advanced in lockstep with the real simulation tick.
     if (!scheduled[room.playerIndex].has_value()
         || scheduled[room.playerIndex]->tick != PaperBoat_GetSimulationTick()) {
         gHostCoordinator.reset();
