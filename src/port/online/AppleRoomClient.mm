@@ -211,10 +211,18 @@ void FindMatch() {
     }] resume];
 }
 void CancelMatch() {
-    std::string base,token;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;token=gMatchToken;gMatchToken.clear();gSnapshot.status=RoomStatus::Idle;gSnapshot.message="Matchmaking cancelled";}
+    std::string base,token;{std::lock_guard<std::mutex> lock(gMutex);base=gSnapshot.serviceUrl;token=gMatchToken;}
     if(base.empty()||token.empty())return;while(!base.empty()&&base.back()=='/')base.pop_back();
-    NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/cancel")];if(url==nil)return;
-    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";[request setValue:[@"Bearer " stringByAppendingString:ToNSString(token)] forHTTPHeaderField:@"Authorization"];[[gSession dataTaskWithRequest:request] resume];
+    NSURL* url=[NSURL URLWithString:ToNSString(base+"/v1/matchmaking/cancel")];if(url==nil){SetError("Invalid matchmaking URL");return;}
+    NSMutableURLRequest* request=[NSMutableURLRequest requestWithURL:url];request.HTTPMethod=@"POST";[request setValue:[@"Bearer " stringByAppendingString:ToNSString(token)] forHTTPHeaderField:@"Authorization"];
+    [gSession dataTaskWithRequest:request completionHandler:^(NSData* data,NSURLResponse* response,NSError* error){
+        if(error!=nil){SetError("Could not cancel matchmaking");return;}
+        NSInteger status=[(NSHTTPURLResponse*)response statusCode];
+        if(status==409){PollMatchmaking();return;}
+        if(status!=200){SetError("Matchmaking cancellation rejected");return;}
+        std::lock_guard<std::mutex> lock(gMutex);
+        if(gMatchToken==token){gMatchToken.clear();gSnapshot.status=RoomStatus::Idle;gSnapshot.message="Matchmaking cancelled";}
+    }] resume];
 }
 
 void CreateRoom(){PerformRoomRequest(false,{});}
