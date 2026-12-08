@@ -49,23 +49,22 @@ func TestCreateJoinRequiresCrossPlatformIdentity(t *testing.T) {
 	if samePlatform.Code != http.StatusConflict {
 		t.Fatalf("same-platform join status=%d body=%s", samePlatform.Code, samePlatform.Body.String())
 	}
-	incompatible := requestIdentity(t, h, http.MethodPost, "/v1/rooms/"+host.RoomCode+"/join", "windows")
+	incompatibleBody, _ := json.Marshal(map[string]string{
+		"client_build": "windows-build-test",
+		"platform": "windows",
+		"compatibility_id": "different-compatibility",
+	})
+	incompatible := httptest.NewRecorder()
+	h.ServeHTTP(incompatible, httptest.NewRequest(http.MethodPost, "/v1/rooms/"+host.RoomCode+"/join", bytes.NewReader(incompatibleBody)))
 	if incompatible.Code != http.StatusConflict {
 		t.Fatalf("incompatible build join status=%d body=%s", incompatible.Code, incompatible.Body.String())
 	}
 
 	// The failed joins must not consume the guest slot.
-	s.compatibilityIDForTest(host.RoomCode, testCompatibility)
 	joined := requestIdentity(t, h, http.MethodPost, "/v1/rooms/"+host.RoomCode+"/join", "windows")
-	if joined.Code != http.StatusConflict {
-		t.Fatalf("join without matching compatibility ID status=%d", joined.Code)
+	if joined.Code != http.StatusCreated {
+		t.Fatalf("matching desktop join status=%d body=%s", joined.Code, joined.Body.String())
 	}
-}
-
-func (s *RoomServer) compatibilityIDForTest(code, compatibility string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if rm := s.rooms[code]; rm != nil { rm.compatibilityID = compatibility }
 }
 
 func TestPrivateRoomRejectsThirdPeer(t *testing.T) {
