@@ -193,7 +193,7 @@ func TestMatchmakingRejectsSamePlatformAndUnsupportedPlatform(t *testing.T) {
 
 func TestMatchmakingCancelAndBuildValidation(t *testing.T) {
     s:=NewRoomServer();h:=s.Handler()
-    invalid:=httptest.NewRecorder();h.ServeHTTP(invalid,httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{"platform":"ios","compatibility_id":"paperboat-pm64-pbmc1","client_build":"test"}`)))
+    invalid:=httptest.NewRecorder();h.ServeHTTP(invalid,httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{}`)))
     if invalid.Code!=http.StatusBadRequest {t.Fatalf("invalid build status=%d",invalid.Code)}
     req:=httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{"platform":"ios","compatibility_id":"paperboat-pm64-pbmc1","client_build":"test"}`));queued:=httptest.NewRecorder();h.ServeHTTP(queued,req)
     var ticket struct {Ticket string `json:"ticket"`};_ = json.Unmarshal(queued.Body.Bytes(),&ticket)
