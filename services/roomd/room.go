@@ -120,8 +120,22 @@ func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 }
 func (s *RoomServer) leaveRoom(w http.ResponseWriter,r *http.Request) {
 	cred,ok:=s.authenticate(r);if !ok{writeError(w,401,"unauthorized");return}
-	cred.room.mu.Lock();delete(cred.room.peers,idString(cred.peer.id));cred.room.mu.Unlock()
-	s.mu.Lock();delete(s.tokens,cred.peer.tokenHash);s.mu.Unlock()
+	rm:=cred.room
+	s.mu.Lock()
+	rm.mu.Lock()
+	delete(rm.peers,idString(cred.peer.id))
+	var closePeers []*peer
+	if cred.peer.role==RoleHost {
+		delete(s.rooms,rm.code)
+		for _,other:=range rm.peers { closePeers=append(closePeers,other);delete(s.tokens,other.tokenHash) }
+		rm.peers=make(map[string]*peer)
+	}
+	delete(s.tokens,cred.peer.tokenHash)
+	rm.mu.Unlock()
+	s.mu.Unlock()
+	if cred.peer.conn!=nil { _=cred.peer.conn.Close(websocket.StatusNormalClosure,"left room") }
+	for _,other:=range closePeers { if other.conn!=nil { _=other.conn.Close(websocket.StatusPolicyViolation,"host left room") } }
+	if cred.peer.role!=RoleHost { s.broadcastRoomState(rm) }
 	writeJSON(w,200,map[string]string{"status":"left"})
 }
 func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
@@ -203,7 +217,7 @@ func newRoomCode()(string,error){
 func idString(id [16]byte)string{return hex.EncodeToString(id[:])}
 func normalizeCode(code string)string{return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code),"-",""))}
 func makeRoomResponse(r *http.Request,rm *room,p *peer,token string)roomResponse{
-	scheme:="https";if r.TLS==nil{scheme="http"}
+	scheme:="https";if r.TLS==nil&&!strings.EqualFold(r.Header.Get("X-Forwarded-Proto"),"https"){scheme="http"}
 	return roomResponse{RoomCode:rm.code,SessionID:idString(rm.sessionID),SenderID:idString(p.id),Role:p.role,Token:token,RelayURL:scheme+"://"+r.Host+"/v1/relay",ExpiresAt:rm.expiresAt.UTC()}
 }
 func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
