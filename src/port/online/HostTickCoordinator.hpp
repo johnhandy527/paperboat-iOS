@@ -20,7 +20,7 @@ inline constexpr std::size_t MaxCheckpointStateBytes = MaxPayloadBytes - Checkpo
 
 struct GameCheckpoint {
     std::uint16_t schemaVersion = CheckpointSchemaVersion;
-    std::uint64_t simulationTick = 0;
+    std::uint32_t simulationTick = 0;
     std::uint32_t sceneId = 0;
     std::array<std::uint8_t, StateHashBytes> stateHash{};
     std::vector<std::uint8_t> stateBytes;
@@ -35,12 +35,12 @@ bool DecodeGameCheckpoint(std::span<const std::uint8_t> payload, GameCheckpoint&
 // frames are rejected. AdvanceTick is the only operation that advances time.
 class HostTickCoordinator {
 public:
-    static constexpr std::uint64_t MaxFutureInputTicks = 120;
+    static constexpr std::uint32_t MaxFutureInputTicks = 120;
     static constexpr std::size_t InputHistorySize = 256;
 
-    explicit HostTickCoordinator(std::uint64_t initialTick = 0);
+    explicit HostTickCoordinator(std::uint32_t initialTick = 0);
 
-    std::uint64_t CurrentTick() const;
+    std::uint32_t CurrentTick() const;
     bool SubmitInput(std::uint8_t authenticatedPlayerIndex, const PlayerInputMessage& input);
     std::array<std::optional<PlayerInputMessage>, MaxNetworkPlayers> AdvanceTick();
 
@@ -50,7 +50,7 @@ private:
         bool occupied = false;
     };
 
-    std::uint64_t mCurrentTick = 0;
+    std::uint32_t mCurrentTick = 0;
     std::array<std::array<InputSlot, InputHistorySize>, MaxNetworkPlayers> mInputs{};
 };
 
