@@ -90,7 +90,9 @@ void PaperboatMenu::InitElement() {
     AddMenuEnhancements();
     AddMenuShaderSettings();
     AddMenuDevTools();
+#if defined(PLATFORM_IOS)
     AddMenuOnline();
+#endif
 
     if (CVarGetInteger(CVAR_SETTING("Menu.SidebarSearch"), 0)) {
         InsertSidebarSearch();
