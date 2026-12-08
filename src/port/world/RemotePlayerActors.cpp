@@ -4,8 +4,8 @@
 
 namespace PaperBoat::World {
 namespace {
-std::mutex gActorMutex;
-std::array<RemotePlayerActor, Online::MaxNetworkPlayers> gRemoteActors{};
+    std::mutex gActorMutex;
+    std::array<RemotePlayerActor, Online::MaxNetworkPlayers> gRemoteActors {};
 }
 
 void ResetRemotePlayerActors() {
@@ -15,10 +15,12 @@ void ResetRemotePlayerActors() {
 
 bool ApplyRemoteCharacterSelection(const Online::CharacterSelectionMessage& selection) {
     if (selection.playerIndex >= gRemoteActors.size()
-        || selection.characterId >= static_cast<std::uint8_t>(Characters::CharacterId::Count)) return false;
+        || selection.characterId >= static_cast<std::uint8_t>(Characters::CharacterId::Count))
+        return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     auto& actor = gRemoteActors[selection.playerIndex];
-    if (actor.active && selection.effectiveTick < actor.selectionTick) return false;
+    if (actor.active && selection.effectiveTick < actor.selectionTick)
+        return false;
     actor.active = true;
     actor.character = static_cast<Characters::CharacterId>(selection.characterId);
     actor.selectionTick = selection.effectiveTick;
@@ -26,10 +28,12 @@ bool ApplyRemoteCharacterSelection(const Online::CharacterSelectionMessage& sele
 }
 
 bool ApplyRemotePlayerInput(const Online::PlayerInputMessage& input) {
-    if (input.playerIndex >= gRemoteActors.size()) return false;
+    if (input.playerIndex >= gRemoteActors.size())
+        return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     auto& actor = gRemoteActors[input.playerIndex];
-    if (!actor.active || (actor.hasInput && input.tick <= actor.inputTick)) return false;
+    if (!actor.active || (actor.hasInput && input.tick <= actor.inputTick))
+        return false;
     actor.inputHistory[input.tick % RemotePlayerActor::InputHistorySize] = input;
     actor.inputTick = input.tick;
     actor.hasInput = true;
@@ -37,7 +41,8 @@ bool ApplyRemotePlayerInput(const Online::PlayerInputMessage& input) {
 }
 
 bool GetRemotePlayerActor(std::uint8_t playerIndex, RemotePlayerActor& output) {
-    if (playerIndex >= gRemoteActors.size()) return false;
+    if (playerIndex >= gRemoteActors.size())
+        return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     output = gRemoteActors[playerIndex];
     return output.active;
@@ -47,36 +52,48 @@ bool ConsumeRemotePlayerInput(std::uint8_t playerIndex, std::uint32_t tick, Onli
     if (playerIndex >= gRemoteActors.size()) return false;
     std::lock_guard<std::mutex> lock(gActorMutex);
     const auto& actor = gRemoteActors[playerIndex];
-    if (!actor.active || !actor.hasInput) return false;
+    if (!actor.active || !actor.hasInput)
+        return false;
     const auto& frame = actor.inputHistory[tick % RemotePlayerActor::InputHistorySize];
-    if (frame.tick != tick) return false;
+    if (frame.tick != tick)
+        return false;
     output = frame;
     return true;
 }
 } // namespace PaperBoat::World
 
 extern "C" {
-void PaperBoat_ResetRemotePlayerActors(void) { PaperBoat::World::ResetRemotePlayerActors(); }
-int PaperBoat_ApplyRemoteCharacterSelection(std::uint8_t slot, std::uint8_t character, std::uint32_t tick) {
-    return PaperBoat::World::ApplyRemoteCharacterSelection({slot, character, tick}) ? 1 : 0;
+void PaperBoat_ResetRemotePlayerActors(void) {
+    PaperBoat::World::ResetRemotePlayerActors();
 }
-int PaperBoat_ApplyRemotePlayerInput(std::uint8_t slot, std::uint16_t buttons, std::int8_t x,
-                                     std::int8_t y, std::uint32_t tick) {
-    return PaperBoat::World::ApplyRemotePlayerInput({slot, buttons, x, y, tick}) ? 1 : 0;
+int PaperBoat_ApplyRemoteCharacterSelection(std::uint8_t slot, std::uint8_t character, std::uint32_t tick) {
+    return PaperBoat::World::ApplyRemoteCharacterSelection({ slot, character, tick }) ? 1 : 0;
+}
+int PaperBoat_ApplyRemotePlayerInput(
+    std::uint8_t slot, std::uint16_t buttons, std::int8_t x, std::int8_t y, std::uint32_t tick
+) {
+    return PaperBoat::World::ApplyRemotePlayerInput({ slot, buttons, x, y, tick }) ? 1 : 0;
 }
 int PaperBoat_GetRemotePlayerCharacter(std::uint8_t slot, std::uint8_t* character) {
-    if (character == nullptr) return 0;
+    if (character == nullptr)
+        return 0;
     PaperBoat::World::RemotePlayerActor actor;
-    if (!PaperBoat::World::GetRemotePlayerActor(slot, actor)) return 0;
+    if (!PaperBoat::World::GetRemotePlayerActor(slot, actor))
+        return 0;
     *character = static_cast<std::uint8_t>(actor.character);
     return 1;
 }
-int PaperBoat_ConsumeRemotePlayerInput(std::uint8_t slot, std::uint32_t tick, std::uint16_t* buttons,
-                                       std::int8_t* x, std::int8_t* y) {
-    if (buttons == nullptr || x == nullptr || y == nullptr) return 0;
+int PaperBoat_ConsumeRemotePlayerInput(
+    std::uint8_t slot, std::uint32_t tick, std::uint16_t* buttons, std::int8_t* x, std::int8_t* y
+) {
+    if (buttons == nullptr || x == nullptr || y == nullptr)
+        return 0;
     PaperBoat::Online::PlayerInputMessage input;
-    if (!PaperBoat::World::ConsumeRemotePlayerInput(slot, tick, input)) return 0;
-    *buttons = input.buttons; *x = input.stickX; *y = input.stickY;
+    if (!PaperBoat::World::ConsumeRemotePlayerInput(slot, tick, input))
+        return 0;
+    *buttons = input.buttons;
+    *x = input.stickX;
+    *y = input.stickY;
     return 1;
 }
 }
