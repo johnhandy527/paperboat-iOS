@@ -3,7 +3,12 @@
 
 #undef __MACTYPES__
 #include "macros.h"
+// PACKED is also an identifier in fmt's template API. Keep the project
+// attribute macro out of libultraship's transitive fmt headers.
+#pragma push_macro("PACKED")
+#undef PACKED
 #include <libultraship/libultraship.h>
+#pragma pop_macro("PACKED")
 #include "types.h"
 #include "evt.h"
 #include "enums.h"

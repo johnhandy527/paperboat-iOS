@@ -76,6 +76,12 @@ void action_update_walk(void) {
         return;
     }
 
+    if (!firstFrame && PaperBoat_ShouldTriggerLuigiSpringJump(
+            PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons)) {
+        set_action_state(ACTION_STATE_JUMP);
+        return;
+    }
+
     if (!firstFrame && check_input_hammer()) {
         return;
     }
@@ -167,6 +173,12 @@ void action_update_run(void) {
     phys_update_interact_collider();
 
     if (check_input_jump()) {
+        return;
+    }
+
+    if (!firstFrame && PaperBoat_ShouldTriggerLuigiSpringJump(
+            PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons)) {
+        set_action_state(ACTION_STATE_JUMP);
         return;
     }
 

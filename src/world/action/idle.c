@@ -1,6 +1,7 @@
 #include "common.h"
 #include "world/disguise.h"
 #include "sprite/player.h"
+#include "port/characters/PlayableCharacterEngine.h"
 
 AnimID IdlePeachAnims[] = {
     [PEACH_BAKING_NONE]                 ANIM_Peach1_Idle,
@@ -81,6 +82,12 @@ void action_update_idle(void) {
         if (magnitude != 0.0f || playerStatus->targetYaw != angle) {
             playerStatus->targetYaw = angle;
         }
+        return;
+    }
+
+    if (!firstFrame && PaperBoat_ShouldTriggerLuigiSpringJump(
+            PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons)) {
+        set_action_state(ACTION_STATE_JUMP);
         return;
     }
 

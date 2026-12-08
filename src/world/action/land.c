@@ -1,5 +1,6 @@
 #include "common.h"
 #include "sprite/player.h"
+#include "port/characters/PlayableCharacterEngine.h"
 
 enum {
     SUBSTATE_INIT   = 0,
@@ -61,6 +62,12 @@ void action_update_land(void) {
 
     player_input_to_move_vector(&inputMoveAngle, &inputMoveMagnitude);
     jumpInputCheck = check_input_jump();
+
+    if (jumpInputCheck == 0 && PaperBoat_ShouldTriggerLuigiSpringJump(
+            PaperBoat_GetLocalCharacterId(), (uint32_t) playerStatus->pressedButtons)) {
+        set_action_state(ACTION_STATE_JUMP);
+        return;
+    }
 
     if (jumpInputCheck != 0 || jumpInputCheck < playerStatus->actionSubstate) {
         if (inputMoveMagnitude == 0.0f) {

@@ -13,6 +13,13 @@ int main() {
         std::cerr << "local playable-character selection was not retained\n";
         return 1;
     }
+    if (!PaperBoat_ShouldTriggerLuigiSpringJump(PAPERBOAT_CHARACTER_LUIGI, PAPERBOAT_LUIGI_SPRING_JUMP_BUTTON_MASK)
+        || PaperBoat_ShouldTriggerLuigiSpringJump(PAPERBOAT_CHARACTER_MARIO, PAPERBOAT_LUIGI_SPRING_JUMP_BUTTON_MASK)
+        || PaperBoat_ShouldTriggerLuigiSpringJump(PAPERBOAT_CHARACTER_LUIGI, 0)
+        || PaperBoat_ShouldTriggerLuigiSpringJump(PAPERBOAT_CHARACTER_LUIGI, 0x00000008u)) {
+        std::cerr << "Luigi spring-jump input gating is incorrect\n";
+        return 1;
+    }
     if (PaperBoat_SetLocalCharacterId(0xFF)
         || PaperBoat_GetLocalCharacterId() != static_cast<std::uint8_t>(Characters::CharacterId::Luigi)) {
         std::cerr << "invalid local character selection was accepted\n";

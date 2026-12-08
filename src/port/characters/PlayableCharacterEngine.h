@@ -22,6 +22,13 @@ enum PaperBoatCharacterId {
 
 #define PAPERBOAT_LUIGI_GROUND_SPEED_SCALE 0.98f
 #define PAPERBOAT_LUIGI_JUMP_IMPULSE_SCALE 1.08f
+#define PAPERBOAT_LUIGI_SPRING_JUMP_IMPULSE_SCALE 1.65f
+#define PAPERBOAT_LUIGI_SPRING_JUMP_BUTTON_MASK 0x00000004u // N64 C-down
+
+static inline int PaperBoat_ShouldTriggerLuigiSpringJump(uint8_t characterId, uint32_t pressedButtons) {
+    return characterId == PAPERBOAT_CHARACTER_LUIGI
+        && (pressedButtons & PAPERBOAT_LUIGI_SPRING_JUMP_BUTTON_MASK) != 0;
+}
 
 // Selects the local playable character. The value is validated against the
 // shared CharacterId roster and advertised to the connected peer on the next
