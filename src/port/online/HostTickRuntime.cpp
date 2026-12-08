@@ -38,6 +38,8 @@ extern "C" void PaperBoat_AdvanceHostTick(
     const RoomSnapshot room = GetRoomSnapshot();
     if (room.status != RoomStatus::Connected || room.role != "host" || room.playerIndex >= MaxNetworkPlayers) {
         gHostCoordinator.reset();
+        std::lock_guard<std::mutex> lock(gPendingMutex);
+        for (auto& input : gPendingInputs) input.reset();
         return;
     }
 
