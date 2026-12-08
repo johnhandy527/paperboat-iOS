@@ -111,8 +111,10 @@ void SetupGuiElements() {
     gui->AddGuiWindow(mTouchControlsOverlay);
     mTouchControlsOverlay->Show();
 
+#if defined(PLATFORM_IOS)
     mOnlineRoomWindow = std::make_shared<OnlineRoomWindow>(CVAR_WINDOW("OnlineRoom"), "Online Room");
     gui->AddGuiWindow(mOnlineRoomWindow);
+#endif
 }
 
 void Destroy() {
