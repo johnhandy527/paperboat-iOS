@@ -16,4 +16,5 @@ class OnlineRoomWindow : public Ship::GuiWindow {
     bool mInitialized = false;
     int mSelectedCharacter = 0;
     bool mHasSentCharacter = false;
+    bool mCharacterSelectionInitialized = false;
 };
