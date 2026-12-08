@@ -23,7 +23,7 @@ const (
 	joinWindow = 10*time.Minute
 	matchWait = 2*time.Minute
 	roomCodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-	roomCapacity = 4
+	roomCapacity = 2
 )
 
 type Role string
@@ -32,6 +32,8 @@ const ( RoleHost Role = "host"; RoleGuest Role = "guest" )
 type peer struct {
 	id [16]byte
 	role Role
+	platform string
+	compatibilityID string
 	playerIndex int
 	tokenHash [32]byte
 	conn *websocket.Conn
@@ -41,6 +43,8 @@ type peer struct {
 type room struct {
 	mu sync.Mutex
 	code string
+	hostPlatform string
+	compatibilityID string
 	sessionID [16]byte
 	serviceID [16]byte
 	createdAt time.Time
@@ -51,7 +55,7 @@ type room struct {
 	serviceSequence uint64
 }
 type credential struct { room *room; peer *peer }
-type matchTicket struct { tokenHash [32]byte; clientBuild string; createdAt time.Time; expiresAt time.Time; result *roomResponse }
+type matchTicket struct { tokenHash [32]byte; clientBuild string; platform string; compatibilityID string; createdAt time.Time; expiresAt time.Time; result *roomResponse }
 type RoomServer struct {
 	mu sync.Mutex
 	rooms map[string]*room
@@ -62,6 +66,7 @@ type RoomServer struct {
 }
 type roomResponse struct {
 	RoomCode string `json:"room_code"`
+	Platform string `json:"platform"`
 	SessionID string `json:"session_id"`
 	SenderID string `json:"sender_id"`
 	Role Role `json:"role"`
@@ -92,20 +97,39 @@ func (s *RoomServer) Handler() http.Handler {
 		mux.ServeHTTP(w,r)
 	})
 }
+
+func normalizePlatform(platform string) string { return strings.ToLower(strings.TrimSpace(platform)) }
+func validPlatform(platform string) bool {
+    switch normalizePlatform(platform) {
+    case "ios", "windows", "macos", "linux":
+        return true
+    default:
+        return false
+    }
+}
+func crossPlatform(a, b string) bool {
+    a = normalizePlatform(a)
+    b = normalizePlatform(b)
+    return (a == "ios" && (b == "windows" || b == "macos" || b == "linux")) ||
+        (b == "ios" && (a == "windows" || a == "macos" || a == "linux"))
+}
+
 func (s *RoomServer) queueMatch(w http.ResponseWriter, r *http.Request) {
 	s.cleanupExpired()
-	var req struct { ClientBuild string `json:"client_build"` }
+	var req struct { ClientBuild string `json:"client_build"`; Platform string `json:"platform"`; CompatibilityID string `json:"compatibility_id"` }
 	if r.Body == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil { writeError(w,400,"invalid_request"); return }
 	req.ClientBuild = strings.TrimSpace(req.ClientBuild)
-	if req.ClientBuild == "" || len(req.ClientBuild) > 64 { writeError(w,400,"invalid_client_build"); return }
+	req.Platform = normalizePlatform(req.Platform)
+	req.CompatibilityID = strings.TrimSpace(req.CompatibilityID)
+	if req.ClientBuild == "" || len(req.ClientBuild) > 128 || !validPlatform(req.Platform) || req.CompatibilityID == "" || len(req.CompatibilityID) > 128 { writeError(w,400,"invalid_client_identity"); return }
 	raw:=make([]byte,32); if _,err:=rand.Read(raw);err!=nil{writeError(w,500,"internal_error");return}
 	token:=base64.RawURLEncoding.EncodeToString(raw)
 	now:=s.now()
-	ticket:=&matchTicket{tokenHash:sha256.Sum256([]byte(token)),clientBuild:req.ClientBuild,createdAt:now,expiresAt:now.Add(matchWait)}
+	ticket:=&matchTicket{tokenHash:sha256.Sum256([]byte(token)),clientBuild:req.ClientBuild,platform:req.Platform,compatibilityID:req.CompatibilityID,createdAt:now,expiresAt:now.Add(matchWait)}
 	s.mu.Lock()
 	s.waiting=removeExpiredWaiting(s.waiting,now)
 	group:=make([]*matchTicket,0,roomCapacity)
-	for _,waiting:=range s.waiting { if waiting!=nil&&waiting.result==nil&&waiting.clientBuild==ticket.clientBuild&&now.Before(waiting.expiresAt){group=append(group,waiting);if len(group)==roomCapacity-1{break}} }
+	for _,waiting:=range s.waiting { if waiting!=nil&&waiting.result==nil&&waiting.compatibilityID==ticket.compatibilityID&&crossPlatform(waiting.platform,ticket.platform)&&now.Before(waiting.expiresAt){group=append(group,waiting);if len(group)==roomCapacity-1{break}} }
 	if len(group)<roomCapacity-1 {
 		s.matchTickets[ticket.tokenHash]=ticket;s.waiting=append(s.waiting,ticket);s.mu.Unlock()
 		writeJSON(w,202,map[string]any{"status":"searching","ticket":token,"expires_at":ticket.expiresAt.UTC(),"players_needed":roomCapacity-len(group)-1});return
@@ -115,12 +139,12 @@ func (s *RoomServer) queueMatch(w http.ResponseWriter, r *http.Request) {
 	host,hostToken,err:=newPeer(RoleHost);if err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
 	peers[0],tokens[0]=host,hostToken
 	for i:=1;i<roomCapacity;i++ { peers[i],tokens[i],err=newPeer(RoleGuest);if err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return} }
-	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(roomLifetime),peers:make(map[string]*peer),nextPlayerIndex:roomCapacity}
+	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(roomLifetime),peers:make(map[string]*peer),nextPlayerIndex:roomCapacity,compatibilityID:ticket.compatibilityID}
 	if _,err=rand.Read(rm.sessionID[:]);err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
 	if _,err=rand.Read(rm.serviceID[:]);err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
 	for attempts:=0;attempts<8;attempts++ { code,e:=newRoomCode();if e!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return};if _,exists:=s.rooms[code];!exists{rm.code=code;break} }
 	if rm.code==""{s.mu.Unlock();writeError(w,503,"room_capacity");return}
-	for i,p:=range peers { p.playerIndex=i;rm.peers[idString(p.id)]=p;s.tokens[p.tokenHash]=credential{room:rm,peer:p};result:=makeRoomResponse(r,rm,p,tokens[i]);group[i].result=&result;group[i].expiresAt=rm.expiresAt }
+	for i,p:=range peers { p.playerIndex=i;p.platform=group[i].platform;p.compatibilityID=group[i].compatibilityID;if i==0{rm.hostPlatform=p.platform};rm.peers[idString(p.id)]=p;s.tokens[p.tokenHash]=credential{room:rm,peer:p};result:=makeRoomResponse(r,rm,p,tokens[i]);group[i].result=&result;group[i].expiresAt=rm.expiresAt }
 	s.rooms[rm.code]=rm;s.matchTickets[ticket.tokenHash]=ticket;s.waiting=removeExpiredWaiting(s.waiting,now);s.mu.Unlock()
 	writeJSON(w,200,map[string]any{"status":"matched","room":*group[roomCapacity-1].result})
 }
@@ -145,14 +169,16 @@ func removeExpiredWaiting(queue []*matchTicket,now time.Time) []*matchTicket { r
 func bearerToken(r *http.Request) (string,bool) { header:=r.Header.Get("Authorization");if !strings.HasPrefix(header,"Bearer ") {return "",false};token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "));return token,token!=""&&len(token)<=128 }
 func (s *RoomServer) createRoom(w http.ResponseWriter,r *http.Request) {
 	s.cleanupExpired()
-	var req struct { ClientBuild string `json:"client_build"` }
-	if r.Body!=nil { _=json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req) }
+	var req struct { ClientBuild string `json:"client_build"`; Platform string `json:"platform"`; CompatibilityID string `json:"compatibility_id"` }
+	if r.Body==nil || json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req)!=nil { writeError(w,400,"invalid_request");return }
+	req.ClientBuild=strings.TrimSpace(req.ClientBuild);req.Platform=normalizePlatform(req.Platform);req.CompatibilityID=strings.TrimSpace(req.CompatibilityID)
+	if req.ClientBuild=="" || len(req.ClientBuild)>128 || !validPlatform(req.Platform) || req.CompatibilityID=="" || len(req.CompatibilityID)>128 { writeError(w,400,"invalid_client_identity");return }
 	now:=s.now()
-	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(joinWindow),peers:make(map[string]*peer),nextPlayerIndex:1}
+	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(joinWindow),peers:make(map[string]*peer),nextPlayerIndex:1,hostPlatform:req.Platform,compatibilityID:req.CompatibilityID}
 	if _,err:=rand.Read(rm.sessionID[:]);err!=nil {writeError(w,500,"internal_error");return}
 	if _,err:=rand.Read(rm.serviceID[:]);err!=nil {writeError(w,500,"internal_error");return}
 	p,token,err:=newPeer(RoleHost);if err!=nil{writeError(w,500,"internal_error");return}
-	p.playerIndex=0
+	p.platform=req.Platform;p.compatibilityID=req.CompatibilityID;p.playerIndex=0
 	rm.peers[idString(p.id)]=p
 	s.mu.Lock()
 	for attempts:=0;attempts<8;attempts++ {
@@ -168,15 +194,20 @@ func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 	s.cleanupExpired()
 	code:=normalizeCode(r.PathValue("code"))
 	if !validRoomCode(code){writeError(w,404,"room_not_found");return}
+	var req struct { ClientBuild string `json:"client_build"`; Platform string `json:"platform"`; CompatibilityID string `json:"compatibility_id"` }
+	if r.Body==nil || json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req)!=nil { writeError(w,400,"invalid_request");return }
+	req.ClientBuild=strings.TrimSpace(req.ClientBuild);req.Platform=normalizePlatform(req.Platform);req.CompatibilityID=strings.TrimSpace(req.CompatibilityID)
+	if req.ClientBuild=="" || len(req.ClientBuild)>128 || !validPlatform(req.Platform) || req.CompatibilityID=="" || len(req.CompatibilityID)>128 { writeError(w,400,"invalid_client_identity");return }
 	s.mu.Lock()
 	rm:=s.rooms[code]
 	if rm==nil{s.mu.Unlock();writeError(w,404,"room_not_found");return}
 	rm.mu.Lock()
 	now:=s.now()
 	if now.After(rm.joinExpiresAt)||now.After(rm.expiresAt){rm.mu.Unlock();s.mu.Unlock();writeError(w,410,"room_expired");return}
+	if req.CompatibilityID!=rm.compatibilityID || !crossPlatform(rm.hostPlatform,req.Platform) { rm.mu.Unlock();s.mu.Unlock();writeError(w,409,"incompatible_platform_or_build");return }
 	if rm.nextPlayerIndex>=roomCapacity{rm.mu.Unlock();s.mu.Unlock();writeError(w,409,"room_full");return}
 	p,token,err:=newPeer(RoleGuest);if err!=nil{rm.mu.Unlock();s.mu.Unlock();writeError(w,500,"internal_error");return}
-	p.playerIndex=rm.nextPlayerIndex
+	p.platform=req.Platform;p.compatibilityID=req.CompatibilityID;p.playerIndex=rm.nextPlayerIndex
 	rm.nextPlayerIndex++
 	rm.peers[idString(p.id)]=p
 	s.tokens[p.tokenHash]=credential{room:rm,peer:p}
@@ -318,19 +349,19 @@ func validRoomCode(code string)bool{
 }
 func makeRoomResponse(r *http.Request,rm *room,p *peer,token string)roomResponse{
 	scheme:="https";if r.TLS==nil&&!strings.EqualFold(r.Header.Get("X-Forwarded-Proto"),"https"){scheme="http"}
-	return roomResponse{RoomCode:rm.code,SessionID:idString(rm.sessionID),SenderID:idString(p.id),Role:p.role,PlayerIndex:p.playerIndex,Token:token,RelayURL:scheme+"://"+r.Host+"/v1/relay",ExpiresAt:rm.expiresAt.UTC()}
+	return roomResponse{RoomCode:rm.code,Platform:p.platform,SessionID:idString(rm.sessionID),SenderID:idString(p.id),Role:p.role,PlayerIndex:p.playerIndex,Token:token,RelayURL:scheme+"://"+r.Host+"/v1/relay",ExpiresAt:rm.expiresAt.UTC()}
 }
 func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
 func writeError(w http.ResponseWriter,status int,code string){writeJSON(w,status,errorResponse{Error:code})}
 func validClientFrame(rm *room,p *peer,frame []byte)bool{
 	if len(frame)<52||len(frame)>maxFrameBytes||string(frame[:4])!="PBMC"||binary.BigEndian.Uint16(frame[4:6])!=protocolVersion||frame[7]!=0{return false}
-	typ:=frame[6];if typ<1||typ>8{return false}
+	typ:=frame[6];if typ<1||typ>10{return false}
 	if string(frame[8:24])!=string(rm.sessionID[:])||string(frame[24:40])!=string(p.id[:]){return false}
 	seq:=binary.BigEndian.Uint64(frame[40:48]);payloadLen:=binary.BigEndian.Uint32(frame[48:52])
 	if seq==0||payloadLen>64*1024||len(frame)!=52+int(payloadLen){return false}
 	if typ==2||typ==8{return false}
-	if p.role==RoleGuest&&typ!=1&&typ!=3&&typ!=7{return false}
-	if p.role==RoleHost&&typ!=1&&typ!=4&&typ!=5&&typ!=6&&typ!=7{return false}
+	if p.role==RoleGuest&&typ!=1&&typ!=3&&typ!=7&&typ!=9&&typ!=10{return false}
+	if p.role==RoleHost&&typ!=1&&typ!=4&&typ!=5&&typ!=6&&typ!=7&&typ!=9&&typ!=10{return false}
 	rm.mu.Lock();defer rm.mu.Unlock()
 	if seq<=p.lastSequence{return false};p.lastSequence=seq;return true
 }
@@ -338,9 +369,11 @@ func validHelloPayload(p *peer, payload []byte) bool {
     var hello struct {
         ProtocolVersion int `json:"protocol_version"`
         Role Role `json:"role"`
+        Platform string `json:"platform"`
+        CompatibilityID string `json:"compatibility_id"`
     }
     if err := json.Unmarshal(payload, &hello); err != nil { return false }
-    return hello.ProtocolVersion == protocolVersion && hello.Role == p.role
+    return hello.ProtocolVersion == protocolVersion && hello.Role == p.role && normalizePlatform(hello.Platform) == p.platform && hello.CompatibilityID == p.compatibilityID
 }
 
 func encodeServiceFrame(sessionID,senderID [16]byte,sequence uint64,typ byte,payload []byte)[]byte{
