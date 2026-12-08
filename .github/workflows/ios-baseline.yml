@@ -14,6 +14,8 @@ concurrency:
 jobs:
   build-ios:
     name: iOS device arm64 (unsigned)
+    # Same-repo branches run on push and pull_request; avoid duplicate macOS builds.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-15
     timeout-minutes: 120
     steps:

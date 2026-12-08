@@ -85,7 +85,7 @@
             "name": "clang-release",
             "hidden": true,
             "inherits": "windows-release"
-        }
+        },
         {
             "name": "ios-device",
             "displayName": "iOS Device (Xcode, arm64, unsigned)",
