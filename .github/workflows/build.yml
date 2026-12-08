@@ -102,6 +102,15 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build/ninja-release --parallel $(nproc)
 
+      - name: Build and run portable multiplayer tests
+        run: |
+          cmake --build build/ninja-release --target \
+            PaperboatOnlineProtocolTests \
+            PaperboatCharacterControllerTests \
+            PaperboatRemotePlayerActorsTests \
+            --parallel $(nproc)
+          ctest --test-dir build/ninja-release --output-on-failure
+
       - name: Read build name
         id: build-name
         run: echo "name=$(sed -n 's/^PROJECT_BUILD_NAME:STRING=//p' build/ninja-release/CMakeCache.txt)" >> "$GITHUB_OUTPUT"
