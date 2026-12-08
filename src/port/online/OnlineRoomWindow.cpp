@@ -82,8 +82,9 @@ void OnlineRoomWindow::DrawElement() {
                     mHasSentCharacter = true;
                 }
             } else if (!mHasSentCharacter) {
-                mHasSentCharacter =
-                    PaperBoat::Online::SendCharacterSelection(static_cast<std::uint8_t>(mSelectedCharacter), 0);
+                mHasSentCharacter = PaperBoat::Online::SendCharacterSelection(
+                    static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick()
+                );
             }
             ImGui::TextDisabled("Selection is sent to the room relay; remote actor simulation hookup is engine-side.");
         }
