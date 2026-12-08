@@ -74,9 +74,10 @@ void PaperBoat_ResetRemotePlayerActors(void) {
 int PaperBoat_SetLocalCharacterId(std::uint8_t characterId) {
     if (characterId >= static_cast<std::uint8_t>(PaperBoat::Characters::CharacterId::Count))
         return 0;
-    const auto previous = PaperBoat::World::gLocalCharacterId.exchange(characterId);
-    if (previous != characterId)
-        PaperBoat::World::gLastPublishedLocalCharacterId.store(0xFF);
+    PaperBoat::World::gLocalCharacterId.store(characterId);
+    // A new room or explicit reselection must be announced even when the
+    // selected character has not changed since the previous session.
+    PaperBoat::World::gLastPublishedLocalCharacterId.store(0xFF);
     return 1;
 }
 std::uint8_t PaperBoat_GetLocalCharacterId(void) {
