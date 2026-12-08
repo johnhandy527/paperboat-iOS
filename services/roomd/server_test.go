@@ -44,3 +44,30 @@ func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
 	hostOnly:=encodeServiceFrame(rm.sessionID,p.id,2,4,nil)
 	if validClientFrame(rm,p,hostOnly){t.Fatal("guest checkpoint accepted")}
 }
+
+func TestLeaveRevokesCredentialAndHostClosesRoom(t *testing.T) {
+    s := NewRoomServer()
+    h := s.Handler()
+    created := httptest.NewRecorder()
+    h.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/rooms", nil))
+    var host roomResponse
+    if err := json.Unmarshal(created.Body.Bytes(), &host); err != nil { t.Fatal(err) }
+    leave := httptest.NewRequest(http.MethodPost, "/v1/rooms/"+host.RoomCode+"/leave", nil)
+    leave.Header.Set("Authorization", "Bearer "+host.Token)
+    left := httptest.NewRecorder()
+    h.ServeHTTP(left, leave)
+    if left.Code != http.StatusOK { t.Fatalf("leave status=%d body=%s", left.Code, left.Body.String()) }
+    auth := httptest.NewRequest(http.MethodGet, "/v1/relay", nil)
+    auth.Header.Set("Authorization", "Bearer "+host.Token)
+    if _, ok := s.authenticate(auth); ok { t.Fatal("left room credential remains valid") }
+    join := httptest.NewRecorder()
+    h.ServeHTTP(join, httptest.NewRequest(http.MethodPost, "/v1/rooms/"+host.RoomCode+"/join", nil))
+    if join.Code != http.StatusNotFound { t.Fatalf("room remained joinable after host leave: status=%d", join.Code) }
+}
+
+func TestHelloMustMatchAuthenticatedRole(t *testing.T) {
+    guest := &peer{role: RoleGuest}
+    if !validHelloPayload(guest, []byte("{\"protocol_version\":1,\"role\":\"guest\"}")) { t.Fatal("valid guest hello rejected") }
+    if validHelloPayload(guest, []byte("{\"protocol_version\":1,\"role\":\"host\"}")) { t.Fatal("client was able to claim host role") }
+    if validHelloPayload(guest, []byte("{\"protocol_version\":2,\"role\":\"guest\"}")) { t.Fatal("unsupported protocol version accepted") }
+}
