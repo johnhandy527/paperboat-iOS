@@ -9,6 +9,7 @@
 #include "audio/public.h"
 #include "dx/profiling.h"
 #include "port/interpolation/FrameInterpolation.h"
+#include "port/world/RemotePlayerActors.h"
 
 s32 gOverrideFlags;
 s32 gTimeFreezeMode;
@@ -88,6 +89,11 @@ void step_game_loop(void) {
             return;
         }
     }
+
+    // Send the sampled local controller state once per simulation update.
+    PaperBoat_SendLocalPlayerInput((uint32_t)gGameStatusPtr->frameCounter,
+        (uint16_t)gGameStatusPtr->curButtons[0], (int8_t)gGameStatusPtr->stickX[0],
+        (int8_t)gGameStatusPtr->stickY[0]);
 
     mdl_reset_transform_flags();
     update_workers();
@@ -426,5 +432,9 @@ void set_time_freeze_mode(s32 mode) {
 
 s32 get_time_freeze_mode(void) {
     return gTimeFreezeMode;
+}
+
+uint32_t PaperBoat_GetSimulationTick(void) {
+    return (uint32_t)gGameStatusPtr->frameCounter;
 }
 
