@@ -47,6 +47,7 @@ type room struct {
 	expiresAt time.Time
 	joinExpiresAt time.Time
 	peers map[string]*peer
+	nextPlayerIndex int
 	serviceSequence uint64
 }
 type credential struct { room *room; peer *peer }
@@ -114,7 +115,7 @@ func (s *RoomServer) queueMatch(w http.ResponseWriter, r *http.Request) {
 	host,hostToken,err:=newPeer(RoleHost);if err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
 	peers[0],tokens[0]=host,hostToken
 	for i:=1;i<roomCapacity;i++ { peers[i],tokens[i],err=newPeer(RoleGuest);if err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return} }
-	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(roomLifetime),peers:make(map[string]*peer)}
+	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(roomLifetime),peers:make(map[string]*peer),nextPlayerIndex:roomCapacity}
 	if _,err=rand.Read(rm.sessionID[:]);err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
 	if _,err=rand.Read(rm.serviceID[:]);err!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return}
 	for attempts:=0;attempts<8;attempts++ { code,e:=newRoomCode();if e!=nil{s.mu.Unlock();writeError(w,500,"internal_error");return};if _,exists:=s.rooms[code];!exists{rm.code=code;break} }
@@ -147,7 +148,7 @@ func (s *RoomServer) createRoom(w http.ResponseWriter,r *http.Request) {
 	var req struct { ClientBuild string `json:"client_build"` }
 	if r.Body!=nil { _=json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req) }
 	now:=s.now()
-	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(joinWindow),peers:make(map[string]*peer)}
+	rm:=&room{createdAt:now,expiresAt:now.Add(roomLifetime),joinExpiresAt:now.Add(joinWindow),peers:make(map[string]*peer),nextPlayerIndex:1}
 	if _,err:=rand.Read(rm.sessionID[:]);err!=nil {writeError(w,500,"internal_error");return}
 	if _,err:=rand.Read(rm.serviceID[:]);err!=nil {writeError(w,500,"internal_error");return}
 	p,token,err:=newPeer(RoleHost);if err!=nil{writeError(w,500,"internal_error");return}
@@ -173,9 +174,10 @@ func (s *RoomServer) joinRoom(w http.ResponseWriter,r *http.Request) {
 	rm.mu.Lock()
 	now:=s.now()
 	if now.After(rm.joinExpiresAt)||now.After(rm.expiresAt){rm.mu.Unlock();s.mu.Unlock();writeError(w,410,"room_expired");return}
-	if len(rm.peers)>=roomCapacity{rm.mu.Unlock();s.mu.Unlock();writeError(w,409,"room_full");return}
+	if rm.nextPlayerIndex>=roomCapacity{rm.mu.Unlock();s.mu.Unlock();writeError(w,409,"room_full");return}
 	p,token,err:=newPeer(RoleGuest);if err!=nil{rm.mu.Unlock();s.mu.Unlock();writeError(w,500,"internal_error");return}
-	p.playerIndex=nextPlayerIndex(rm)
+	p.playerIndex=rm.nextPlayerIndex
+	rm.nextPlayerIndex++
 	rm.peers[idString(p.id)]=p
 	s.tokens[p.tokenHash]=credential{room:rm,peer:p}
 	rm.mu.Unlock();s.mu.Unlock()
@@ -308,12 +310,6 @@ func newRoomCode()(string,error){
 	var b strings.Builder;for _,v:=range raw{b.WriteByte(roomCodeAlphabet[int(v)&31])};return b.String(),nil
 }
 func idString(id [16]byte)string{return hex.EncodeToString(id[:])}
-func nextPlayerIndex(rm *room) int {
-	used:=make(map[int]bool,len(rm.peers))
-	for _,p:=range rm.peers { used[p.playerIndex]=true }
-	for i:=0;i<roomCapacity;i++ { if !used[i] { return i } }
-	return -1
-}
 func normalizeCode(code string)string{return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code),"-",""))}
 func validRoomCode(code string)bool{
 	if len(code)!=8{return false}
