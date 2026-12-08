@@ -1,6 +1,7 @@
 #include "OnlineRoomWindow.h"
 #include "RoomClient.hpp"
 #include "port/world/RemotePlayerActors.h"
+#include "port/characters/PlayableCharacterEngine.h"
 #include <array>
 
 #include <cstdio>
@@ -24,6 +25,10 @@ void OnlineRoomWindow::DrawElement() {
         std::snprintf(mServiceURL, sizeof(mServiceURL), "%s", configured);
         PaperBoat::Online::SetRoomServiceURL(mServiceURL);
         mInitialized = true;
+    }
+    if (!mCharacterSelectionInitialized) {
+        mSelectedCharacter = static_cast<int>(PaperBoat_GetLocalCharacterId());
+        mCharacterSelectionInitialized = true;
     }
 
     ImGui::TextWrapped(
@@ -75,18 +80,11 @@ void OnlineRoomWindow::DrawElement() {
                     static_cast<int>(characterNames.size())
                 ))
             {
-                if (PaperBoat::Online::SendCharacterSelection(
-                        static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick()
-                    ))
-                {
-                    mHasSentCharacter = true;
-                }
+                mHasSentCharacter = PaperBoat_SetLocalCharacterId(static_cast<std::uint8_t>(mSelectedCharacter)) != 0;
             } else if (!mHasSentCharacter) {
-                mHasSentCharacter = PaperBoat::Online::SendCharacterSelection(
-                    static_cast<std::uint8_t>(mSelectedCharacter), PaperBoat_GetSimulationTick()
-                );
+                mHasSentCharacter = PaperBoat_SetLocalCharacterId(static_cast<std::uint8_t>(mSelectedCharacter)) != 0;
             }
-            ImGui::TextDisabled("Selection is sent to the room relay; remote actor simulation hookup is engine-side.");
+            ImGui::TextDisabled("Your character is applied to the local player and announced to the peer on the next simulation tick.");
         }
         if (ImGui::Button("Leave room")) {
             PaperBoat::Online::LeaveRoom();
