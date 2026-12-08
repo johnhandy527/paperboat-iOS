@@ -822,10 +822,10 @@ if(BUILD_TESTING)
 
     add_executable(PaperboatCollisionRuntimeTests EXCLUDE_FROM_ALL
         tests/online/CollisionRuntimeTests.cpp
-        src/port/world/CollisionRuntime.cpp
+        src/CollisionRuntime.cpp
     )
     target_include_directories(PaperboatCollisionRuntimeTests PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/port/world
+        ${CMAKE_SOURCE_DIR}/include
     )
     add_test(NAME CollisionRuntime COMMAND PaperboatCollisionRuntimeTests)
 endif()
