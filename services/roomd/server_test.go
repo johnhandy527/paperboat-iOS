@@ -71,3 +71,20 @@ func TestHelloMustMatchAuthenticatedRole(t *testing.T) {
     if validHelloPayload(guest, []byte("{\"protocol_version\":1,\"role\":\"host\"}")) { t.Fatal("client was able to claim host role") }
     if validHelloPayload(guest, []byte("{\"protocol_version\":2,\"role\":\"guest\"}")) { t.Fatal("unsupported protocol version accepted") }
 }
+
+func TestLeaveRequiresMatchingRoomCode(t *testing.T) {
+    s := NewRoomServer()
+    h := s.Handler()
+    created := httptest.NewRecorder()
+    h.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/rooms", nil))
+    var host roomResponse
+    if err := json.Unmarshal(created.Body.Bytes(), &host); err != nil { t.Fatal(err) }
+    leave := httptest.NewRequest(http.MethodPost, "/v1/rooms/WRONGCODE/leave", nil)
+    leave.Header.Set("Authorization", "Bearer "+host.Token)
+    response := httptest.NewRecorder()
+    h.ServeHTTP(response, leave)
+    if response.Code != http.StatusNotFound { t.Fatalf("wrong room code status=%d", response.Code) }
+    auth := httptest.NewRequest(http.MethodGet, "/v1/relay", nil)
+    auth.Header.Set("Authorization", "Bearer "+host.Token)
+    if _, ok := s.authenticate(auth); !ok { t.Fatal("wrong room code revoked valid token") }
+}
