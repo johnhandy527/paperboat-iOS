@@ -42,7 +42,8 @@ func TestRoomAcceptsFourPlayersAndRejectsFifth(t *testing.T) {
 	}
 	if got:=join(host.RoomCode);got.Code!=http.StatusConflict{t.Fatalf("fifth player status=%d body=%s",got.Code,got.Body.String())}
 	if len(seen)!=roomCapacity { t.Fatalf("assigned %d unique slots, want %d",len(seen),roomCapacity) }
-}func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
+}
+func TestRelayFrameBindsAuthenticatedIdentityAndSequence(t *testing.T){
 	rm:=&room{sessionID:[16]byte{1},peers:map[string]*peer{}}
 	p:=&peer{id:[16]byte{2},role:RoleGuest}
 	frame:=encodeServiceFrame(rm.sessionID,p.id,1,3,[]byte("cmd"))
@@ -139,7 +140,8 @@ func TestMatchmakingGroupsFourCompatiblePlayersAndAuthenticatesTickets(t *testin
 	status.Header.Set("Authorization","Bearer "+other.Ticket)
 	otherStatus:=httptest.NewRecorder();h.ServeHTTP(otherStatus,status)
 	if otherStatus.Code!=http.StatusOK||!bytes.Contains(otherStatus.Body.Bytes(),[]byte("searching")) { t.Fatalf("incompatible build was matched: %d %s",otherStatus.Code,otherStatus.Body.String()) }
-}func TestMatchmakingCancelAndBuildValidation(t *testing.T) {
+}
+func TestMatchmakingCancelAndBuildValidation(t *testing.T) {
     s:=NewRoomServer();h:=s.Handler()
     invalid:=httptest.NewRecorder();h.ServeHTTP(invalid,httptest.NewRequest(http.MethodPost,"/v1/matchmaking/queue",bytes.NewBufferString(`{}`)))
     if invalid.Code!=http.StatusBadRequest {t.Fatalf("invalid build status=%d",invalid.Code)}
