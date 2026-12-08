@@ -168,11 +168,19 @@ func (s *RoomServer) relay(w http.ResponseWriter,r *http.Request) {
 			}
 		}
 	}()
-	s.broadcastRoomState(rm)
+	helloReceived := false
 	for {
 		typ,frame,readErr:=conn.Read(relayCtx)
 		if readErr!=nil{break}
 		if typ!=websocket.MessageBinary||!validClientFrame(rm,p,frame){_ = conn.Close(websocket.StatusPolicyViolation,"invalid protocol frame");break}
+		if !helloReceived {
+			if frame[6] != 1 || !validHelloPayload(p, frame[52:]) { _ = conn.Close(websocket.StatusPolicyViolation,"invalid hello"); break }
+			helloReceived = true
+			s.broadcastRoomState(rm)
+		} else if frame[6] == 1 {
+			_ = conn.Close(websocket.StatusPolicyViolation,"duplicate hello")
+			break
+		}
 		rm.mu.Lock()
 		if p.conn!=conn{rm.mu.Unlock();break}
 		targets:=make([]chan []byte,0,1)
@@ -252,6 +260,15 @@ func validClientFrame(rm *room,p *peer,frame []byte)bool{
 	rm.mu.Lock();defer rm.mu.Unlock()
 	if seq<=p.lastSequence{return false};p.lastSequence=seq;return true
 }
+func validHelloPayload(p *peer, payload []byte) bool {
+    var hello struct {
+        ProtocolVersion int `json:"protocol_version"`
+        Role Role `json:"role"`
+    }
+    if err := json.Unmarshal(payload, &hello); err != nil { return false }
+    return hello.ProtocolVersion == protocolVersion && hello.Role == p.role
+}
+
 func encodeServiceFrame(sessionID,senderID [16]byte,sequence uint64,typ byte,payload []byte)[]byte{
 	frame:=make([]byte,52+len(payload));copy(frame[:4],[]byte("PBMC"))
 	binary.BigEndian.PutUint16(frame[4:6],protocolVersion);frame[6]=typ
