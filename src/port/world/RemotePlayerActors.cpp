@@ -86,7 +86,7 @@ std::uint8_t PaperBoat_GetLocalCharacterId(void) {
     return PaperBoat::World::gLocalCharacterId.load();
 }
 void PaperBoat_QueueLuigiSpringJump(void) {
-    if (PaperBoat::World::gLocalCharacterId.load() == PAPERBOAT_CHARACTER_LUIGI) {
+    if (PaperBoat::World::gLocalCharacterId.load() == static_cast<std::uint8_t>(PaperBoat::Characters::CharacterId::Luigi)) {
         PaperBoat::World::gLuigiSpringJumpPending.store(true);
     }
 }
